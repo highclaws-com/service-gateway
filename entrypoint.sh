@@ -1,0 +1,77 @@
+#!/bin/sh
+mode=${1:-gateway} # or sandbox
+
+echo "Bootstraping CA ... ($mode mode)"
+
+if [ "$mode" = "gateway" ]; then
+    curl -s http://rq_api:8000/api/v1/certs_token/gateway \
+        --fail --retry 10 --retry-delay 10 --retry-all-errors \
+        --output ~/tok.json
+    FINGERPRINT=$(jq -r .root_ca_fingerprint < ~/tok.json)
+
+    step ca bootstrap --ca-url https://step_ca:9000 --force --fingerprint $FINGERPRINT
+
+    echo "Generating gateway certificates (CA Names: $CA_NAMES) ..."
+    echo $STEPCA_INIT_PASSWORD > ~/pass.txt
+    SUBJECT=$(echo "$CA_NAMES" | cut -d',' -f1)
+    SAN_ARGS=""
+    OLD_IFS="$IFS"
+    IFS=","
+    for domain in $CA_NAMES; do
+        SAN_ARGS="$SAN_ARGS --san $domain"
+    done
+    IFS="$OLD_IFS"
+    # Idempotent operation, equivalent to a certificate rotation
+    step ca certificate $SUBJECT ~/${mode}.crt ~/${mode}.key \
+        $SAN_ARGS --force --password-file ~/pass.txt
+
+elif [ "$mode" = "sandbox" ]; then
+    sni="${BOOTSTRAP_NODE_ID}.${SANDBOX_CA_DOMAIN}"
+    url="$SANDBOX_PROVISION_API_CALLBK_PREFIX/api/v1/certs_token/$sni"
+    curl -s -b "$JWT_COOKIE_NAME=$SANDBOX_JWT" $url \
+        --fail --retry 10 --retry-delay 10 --retry-all-errors \
+        --output ~/tok.json
+    FINGERPRINT=$(jq -r .root_ca_fingerprint < ~/tok.json)
+    CERTS_TOKEN=$(jq -r .token < ~/tok.json)
+
+    ca_url=https://${SANDBOX_CA_CALLBK_SNI}
+    step ca bootstrap --ca-url $ca_url --force --fingerprint $FINGERPRINT
+
+    echo "Generating sandbox certificates (SNI: $sni) ..."
+    step ca certificate $sni ~/${mode}.crt ~/${mode}.key \
+        --force --token $CERTS_TOKEN
+
+elif [ "$mode" = "barebone" ]; then
+    mkdir -p /home/apisix/.step/certs/
+
+    step certificate create "Placeholder Root CA" \
+      /home/apisix/.step/certs/root_ca.crt \
+      /home/apisix/.step/certs/root_ca.key \
+      --profile root-ca \
+      --no-password --insecure \
+      --not-after 87600h
+
+    echo 'Barebone gateway service is on ...'
+    exec /docker-entrypoint.sh docker-start
+
+else
+    echo "bad mode: $mode"
+    exit 1
+fi
+
+LOG_FILE=~/cert-renew.log
+
+echo 'Performing a quick cert sync...'
+step ca renew --mtls=false \
+    --exec "sh /certs_renew.sh $mode" \
+    --force ~/${mode}.crt ~/${mode}.key \
+    >> "$LOG_FILE" 2>&1 &
+
+echo 'Setting up a renewal daemon...'
+step ca renew --daemon --mtls=false \
+    --exec "sh /certs_renew.sh $mode" \
+    --force ~/${mode}.crt ~/${mode}.key \
+    >> "$LOG_FILE" 2>&1 &
+
+echo 'Starting gateway service in foreground...'
+exec /docker-entrypoint.sh docker-start

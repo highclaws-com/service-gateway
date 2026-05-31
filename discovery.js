@@ -1,0 +1,477 @@
+const Docker = require('dockerode');
+const axios = require('axios');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const docker = new Docker({ socketPath: '/var/run/docker.sock' });
+const ADMIN_URL = process.env.APISIX_ADMIN_URL;
+const ADMIN_KEY = process.env.APISIX_ADMIN_KEY;
+const DISCOVERY_MODE = process.env.DISCOVERY_MODE || 'swarm'; // 'swarm' or 'container'
+
+let cloudflareIps = [];
+const cfProtect = process.env.GATEWAY_CF_PROTECT === 'true';
+
+const jwtSecretUrl = process.env.JWT_SECRET_URL;
+const jwtCookieName = process.env.JWT_COOKIE_NAME;
+
+const defaultReqRate = parseInt(process.env.DEFAULT_REQ_RATE);
+const defaultBurst = parseInt(process.env.DEFAULT_BURST);
+const defaultConnMax = parseInt(process.env.DEFAULT_CONN_MAX);
+
+const gatewayDomain = process.env.GATEWAY_DOMAIN;
+const loginRedirectUrl = process.env.LOGIN_REDIRECT_URL;
+const loginRedirectArgKey = process.env.LOGIN_REDIRECT_URL_ARGKEY;
+const PRUNE_ROUTE_ID_PREFIX = 'swarm';
+
+const disable_jwt = process.env.GATEWAY_DISABLE_JWT
+
+/**
+ * Main discovery loop
+ */
+async function discover() {
+  try {
+    console.log('--- service discover ---');
+    const jwtSecret = await fetchJwtSecret();
+    const sslOpen = await syncSsl();
+    await updateConsumer(jwtSecret);
+
+    if (disable_jwt === 'true') {
+      console.log('[Barebone] JWT protection disabled!');
+    }
+
+    // Discover available containers or services
+    let targets = [];
+    if (DISCOVERY_MODE === 'container') {
+      const containers = await docker.listContainers();
+      for (const container of containers) {
+        const labels = container.Labels || {};
+        if (labels['gateway.route']) {
+          // Use docker-compose service name if available, otherwise fallback to container name.
+          // The container name in Docker Engine API may contain a leading slash which will be trimmed.
+          const container_name = container.Names[0].replace(/^\//, '');
+          const name = labels['com.docker.compose.service'] || container_name;
+          targets.push({ name, labels });
+        }
+      }
+    } else {
+      const services = await docker.listServices();
+      for (const service of services) {
+        const labels = service.Spec.Labels || {};
+        if (labels['gateway.route']) {
+          targets.push({ name: service.Spec.Name, labels });
+        }
+      }
+    }
+
+    // Discover new routes
+    const activeRouteIds = new Set();
+    for (const target of targets) {
+      activeRouteIds.add(target.name);
+      await rewriteRoute(target.name, target.labels, sslOpen);
+    }
+
+    // Prune existing orphaned routes
+    try {
+      const existingRoutes = await axios.get(`${ADMIN_URL}/routes`, { headers: { 'X-API-KEY': ADMIN_KEY } });
+      const routes = existingRoutes.data?.list || [];
+
+      for (const route of routes) {
+        const routeId = route.value.id;
+        if (!routeId.startsWith(PRUNE_ROUTE_ID_PREFIX)) continue;
+        if (!activeRouteIds.has(routeId)) {
+          console.log(`[Cleanup] Removing orphaned route: ${routeId}`);
+          await axios.delete(`${ADMIN_URL}/routes/${routeId}`, { headers: { 'X-API-KEY': ADMIN_KEY } });
+        }
+      }
+    } catch (e) {
+      console.error(`[Cleanup] Failed to fetch/prune existing routes: ${e.message}`);
+    }
+
+  } catch (err) {
+    console.error(`Error during discovery: ${err.message}`);
+  }
+}
+
+async function updateCloudflareIps() {
+  try {
+    const [v4, v6] = await Promise.all([
+      axios.get('https://www.cloudflare.com/ips-v4', { timeout: 5000 }),
+      axios.get('https://www.cloudflare.com/ips-v6', { timeout: 5000 })
+    ]);
+    const ips = [...v4.data.split('\n'), ...v6.data.split('\n')]
+      .map(ip => ip.trim())
+      .filter(ip => ip !== '');
+
+    if (ips.length > 0) {
+      cloudflareIps = ips;
+      console.log(`[Cloudflare] Successfully updated ${ips.length} IP ranges.`);
+    }
+  } catch (err) {
+    console.error(`[Cloudflare] Failed: ${err.message}, using ${cloudflareIps.length} cached IPs.`);
+  }
+}
+
+async function fetchJwtSecret() {
+  try {
+    const res = await axios.get(`http://${jwtSecretUrl}`, { timeout: 6000 });
+    const jwtSecret = res.data;
+    console.log(`[JWT] secret loaded: ${jwtSecret.substring(0, 5)}...`);
+    return jwtSecret;
+
+  } catch (err) {
+    console.error(`[JWT] secret unavailable: ${err.message}`);
+    return null;
+  }
+}
+
+async function syncSsl() {
+  if (!gatewayDomain) return false;
+
+  const acmeRoot = '/acme.sh';
+  if (!fs.existsSync(acmeRoot)) return false;
+
+  // Find directory matching domain (exact or with _ecc suffix)
+  const domainDir = fs.readdirSync(acmeRoot).find(d =>
+    d === gatewayDomain || d === `${gatewayDomain}_ecc`
+  );
+
+  if (!domainDir) {
+    console.warn(`[SSL] skipping, no acme directory ${gatewayDomain}`);
+    return false;
+  }
+
+  const certPath = path.join(acmeRoot, domainDir, 'fullchain.cer');
+  const keyPath = path.join(acmeRoot, domainDir, `${gatewayDomain}.key`);
+  if (!fs.existsSync(certPath) || !fs.existsSync(keyPath)) {
+    console.warn(`[SSL] skipping, cert/key not found in ${domainDir}`);
+    return false;
+  }
+
+  try {
+    const cert = fs.readFileSync(certPath, 'utf8');
+    const key = fs.readFileSync(keyPath, 'utf8');
+
+    const sslData = {
+      id: "gateway-ssl",
+      cert: cert,
+      key: key,
+      snis: [gatewayDomain, `www.${gatewayDomain}`]
+    };
+
+    await axios.put(`${ADMIN_URL}/ssls/gateway-ssl`, sslData, {
+      headers: { 'X-API-KEY': ADMIN_KEY }
+    });
+    console.log(`[SSL] SSL is on: ${gatewayDomain} from ${domainDir}`);
+    return true;
+
+  } catch (err) {
+    console.error(`[SSL] SSL setup failed: ${err.message}`);
+    return false;
+  }
+}
+
+async function updateConsumer(jwtSecret) {
+  try {
+    const d = {
+      username: "dummy-consumer",
+      plugins: {
+        "jwt-auth": {
+          key: "gateway-auth", /* for `iss: gateway-auth` in a JWT payload */
+          /* the secret is used globally, if it is unset, fallback to random */
+          secret: jwtSecret || crypto.randomBytes(32).toString('hex')
+        }
+      }
+    };
+    await axios.put(`${ADMIN_URL}/consumers`, d, {
+      headers: { 'X-API-KEY': ADMIN_KEY }
+    });
+  } catch (err) {
+    console.error(`[Consumer] sync failed: ${err.message}`);
+  }
+}
+
+async function rewriteRoute(serviceName, labels, sslOpen) {
+  const routePath = labels['gateway.route'];
+  const scheme = labels['gateway.scheme'] || 'http';
+  const port = labels['gateway.port'] || '80';
+  const priority = getRoutePriority(routePath, labels['gateway.route_priority']);
+
+  // Redirect HTTP to HTTPS if SSL is on, EXCEPT for high priority routes
+  const forceHttps = (sslOpen && priority !== 100)
+
+  const enableWebsocket = labels['gateway.websocket'] === 'true';
+
+  const d = {
+    name: `${serviceName}-route`,
+    uris: getRouteUris(routePath),
+    priority: priority,
+    enable_websocket: enableWebsocket,
+    upstream: getUpstreamConfig(scheme, serviceName, port, enableWebsocket),
+    plugins: getPluginsConfig(routePath, labels, forceHttps)
+  };
+
+  console.log(`[${d.priority}]: ${d.uris} => ${serviceName}:${port}`);
+
+  try {
+    await axios.put(`${ADMIN_URL}/routes/${serviceName}`, d, {
+      headers: { 'X-API-KEY': ADMIN_KEY }
+    });
+  } catch (err) {
+    console.error(`Failed to sync ${serviceName}: ${err.message}`);
+  }
+}
+
+function getRouteUris(routePath) {
+  if (routePath === '_root_') return ["/", "/*"];
+  if (routePath === '_404_') return ["/*"];
+
+  // Split comma-separated routes and build the uri array
+  const paths = routePath.split(',').map(p => p.trim());
+  const uris = [];
+  for (const p of paths) {
+    if (p) {
+      /* cleanP handles p=/foo and p=/foo/ */
+      const cleanP = p.replace(/\/+$/, '');
+      if (cleanP) {
+        uris.push(`/${cleanP}`);
+        uris.push(`/${cleanP}/*`);
+      }
+    }
+  }
+  return uris;
+}
+
+function getRoutePriority(routePath, customPriority) {
+  if (customPriority) return parseInt(customPriority);
+  if (routePath === '_root_') return 0;
+  if (routePath === '_404_') return -1;
+  return 10;
+}
+
+function getUpstreamConfig(scheme, serviceName, port, enableWebsocket) {
+  const upstream_config = {
+    scheme: scheme,
+    type: 'roundrobin',
+    nodes: { [`${serviceName}:${port}`]: 1 },
+    timeout: {
+      connect: 60,
+      send: 60,
+      read: enableWebsocket ? 3600 : 60 // 1 hour timeout for websockets
+    }
+  };
+  return upstream_config;
+}
+
+function getPluginsConfig(routePath, labels, forceHttps) {
+  const plugins = {};
+  applyRealIpPlugin(plugins);
+  applyForceHttpsPlugin(plugins, forceHttps)
+  applyRateLimitPlugins(plugins, labels['gateway.limits']);
+  applyRequireRolePlugin(plugins, labels['gateway.require_role']);
+  applyUriBlockerPlugin(plugins, routePath, labels['gateway.internal']);
+  applyJwtProtectPlugin(plugins, routePath, labels['gateway.protect']);
+  applyUriRewritePlugin(plugins, routePath, labels['gateway.unsafe_uri'], labels['gateway.preserve_uri'])
+  return plugins;
+}
+
+function applyRealIpPlugin(plugins) {
+  /* in case another load balancer sits in front of the Swarm */
+  if (cloudflareIps.length > 0) {
+    plugins['real-ip'] = {
+      source: "http_cf_connecting_ip", // restored from CF-Connecting-IP header
+      trusted_addresses: cloudflareIps
+    };
+  }
+}
+
+function applyForceHttpsPlugin(plugins, forceHttps) {
+  if (forceHttps) {
+    plugins["redirect"] = {
+      "http_to_https": true
+    };
+  }
+}
+
+function applyRateLimitPlugins(plugins, limitsLabel) {
+  let rate = defaultReqRate;
+  let burst = defaultBurst;
+  let conn = defaultConnMax;
+  let rateCode = 429; // Set for Rate Limit
+  let connCode = 503; // Set for Conn Limit
+
+  if (limitsLabel) {
+    try {
+      const limits = JSON.parse(limitsLabel);
+      if (limits.rate !== undefined) rate = limits.rate;
+      if (limits.burst !== undefined) burst = limits.burst;
+      if (limits.conn !== undefined) conn = limits.conn;
+    } catch (e) {
+      console.error(`Limit parse error: ${e.message}`);
+    }
+  }
+
+  if (rate > 0) {
+    plugins['limit-req'] = {
+      rate: rate,
+      burst: burst,
+      rejected_code: rateCode,
+      key_type: "var",
+      key: "remote_addr"
+    };
+  }
+  if (conn > 0) {
+    plugins['limit-conn'] = {
+      conn: conn,
+      burst: 0,
+      default_conn_delay: 0.1,
+      rejected_code: connCode,
+      key_type: "var",
+      key: "remote_addr"
+    };
+  }
+}
+
+function applyRequireRolePlugin(plugins, require_role) {
+  if (require_role) {
+    plugins["serverless-post-function"] = plugins["serverless-post-function"] || { functions: [] };
+    plugins["serverless-post-function"].functions.push(
+      "return function(conf, ctx)\n" +
+      "  local jwt = ctx.jwt_auth_payload\n" +
+      "  if not jwt or jwt.role ~= '" + require_role + "' then\n" +
+      "    return 403, { error = '" + require_role + " role required.', payload = jwt }\n" +
+      "  end\n" +
+      "end"
+    );
+  }
+}
+
+function applyUriBlockerPlugin(plugins, routePath, internalLabel) {
+  if (!internalLabel) return;
+  try {
+    const rules = JSON.parse(internalLabel).map(p => {
+      const path = p.startsWith('/') ? p : `/${p}`;
+      if (path === '/') {
+        return `^/${routePath}(/.*)?$`;
+      } else {
+        return `^/${routePath}${path}(/.*)?$`;
+      }
+    });
+    plugins['uri-blocker'] = {
+      block_rules: rules,
+      rejected_code: 403
+    };
+  } catch (e) {
+    console.error(`Internal paths parse error: ${e.message}`);
+  }
+}
+
+function applyJwtProtectPlugin(plugins, routePath, protectLabel) {
+  if (disable_jwt === 'true') return
+
+  if (!protectLabel) return;
+  try {
+    const paths = JSON.parse(protectLabel).map(p => {
+      const path = p.startsWith('/') ? p : `/${p}`;
+      if (path === '/') {
+        return `/${routePath}(/|$)`;
+      } else {
+        return `/${routePath}${path}(/|$)`;
+      }
+    });
+    const regex = `^(${paths.join('|')})`;
+
+    plugins["jwt-auth"] = {
+      store_in_ctx: true,
+      cookie: jwtCookieName,
+      key_claim_name: "iss",
+      _meta: {
+        filter: [
+          ["uri", "~~", regex]
+        ]
+      }
+    };
+
+    // Redirect to login page when jwt-auth rejects the request (401).
+    // Uses header_filter phase which runs even on error responses,
+    // so it catches all failures: missing token, expired, invalid, etc.
+    if (loginRedirectUrl) {
+      plugins["serverless-pre-function"] = plugins["serverless-pre-function"] || {
+        phase: "header_filter", functions: []
+      };
+      plugins["serverless-pre-function"].phase = "header_filter";
+      const LuaRedirectUrl = `'${loginRedirectUrl}?' .. '${loginRedirectArgKey}='`
+        + " .. ngx.escape_uri(ngx.var.request_uri)";
+      plugins["serverless-pre-function"].functions.push(
+        "return function(conf, ctx)\n" +
+        "  if ngx.status == 401 then\n" +
+        "    local accept = ngx.req.get_headers()['Accept'] or ''\n" +
+        "    if string.find(accept, 'application/json') then\n" +
+        "      return\n" +
+        "    end\n" +
+        "    ngx.status = 302\n" +
+        "    ngx.header['Location'] = " + LuaRedirectUrl + "\n" +
+        "  end\n" +
+        "end"
+      );
+    }
+
+    // Set X-User-Uid header from JWT payload after jwt-auth (priority 2510).
+    // serverless-post-function runs at priority -2000 in access phase (default).
+    plugins["serverless-post-function"] = plugins["serverless-post-function"] || { functions: [] };
+    plugins["serverless-post-function"].functions.push(
+      "return function(conf, ctx)\n" +
+      "  local core = require('apisix.core')\n" +
+      "  local jwt = ctx.jwt_auth_payload\n" +
+      "  if jwt and jwt.uid then\n" +
+      "    core.request.set_header(ctx, 'X-User-Uid', jwt.uid)\n" +
+      "  end\n" +
+      "end"
+    );
+
+  } catch (e) {
+    console.error(`Protect paths parse error: ${e.message}`);
+  }
+}
+
+function applyUriRewritePlugin(plugins, routePath, unsafe_uri, preserve_uri) {
+  const proxyRewrite = {
+    headers: {
+      "X-Original-URI": "$request_uri",
+      "X-User-Uid": "0" /* Authenticated user defaults to 0 */
+    }
+  };
+  if (unsafe_uri === 'true') {
+    proxyRewrite["use_real_request_uri_unsafe"] = true;
+  }
+  const isRoot = routePath === '_root_';
+  const is404 = routePath === '_404_';
+
+  if (!isRoot && !is404) {
+    const paths = routePath.split(',').map(p => p.trim()).filter(p => p);
+    const regex_uri = [];
+    for (const p of paths) {
+      /* cleanP handles p=/foo and p=/foo/ */
+      const cleanP = p.replace(/\/+$/, '');
+      if (!cleanP) continue;
+
+      if (preserve_uri !== 'true') {
+        // Strip the prefix for standard routes
+        regex_uri.push(`^/${cleanP}/(.*)`, "/$1", `^/${cleanP}$`, "/");
+      }
+    }
+    if (regex_uri.length > 0) {
+      proxyRewrite["regex_uri"] = regex_uri;
+    }
+  }
+
+  plugins["proxy-rewrite"] = proxyRewrite;
+}
+
+if (cfProtect) {
+  setInterval(updateCloudflareIps, 3600 * 1000);
+  updateCloudflareIps();
+}
+
+setInterval(discover, 10 * 1000);
+discover();
