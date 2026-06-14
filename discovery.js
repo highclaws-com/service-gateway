@@ -156,7 +156,7 @@ async function syncSsl() {
       id: "gateway-ssl",
       cert: cert,
       key: key,
-      snis: [gatewayDomain, `www.${gatewayDomain}`]
+      snis: [gatewayDomain, `www.${gatewayDomain}`, `*.${gatewayDomain}`]
     };
 
     await axios.put(`${ADMIN_URL}/ssls/gateway-ssl`, sslData, {
