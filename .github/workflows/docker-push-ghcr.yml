@@ -20,8 +20,11 @@ jobs:
     steps:
     - uses: actions/checkout@v2
 
-    - name: Build image
-      run: docker build . --file Dockerfile --tag tmp
+    - name: Build gateway image
+      run: docker build . --file Dockerfile --tag tmp-gateway
+
+    - name: Build discovery image
+      run: docker build . --file discovery.Dockerfile --tag tmp-discovery
 
     - name: Docker registry login
       run: >
@@ -29,17 +32,23 @@ jobs:
         -u ${{ github.actor }}
         --password-stdin
 
-    - name: Push image
+    - name: Push images
       run: |
         IMAGE_ID=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
         IMAGE_ID=$(echo $IMAGE_ID | tr '[A-Z]' '[a-z]')
+
+        DISCOVERY_IMAGE_ID=${{ env.REGISTRY }}/highclaws-com/service-discovery
 
         # refs/tags/v0.3.1 ==> v0.3.1
         VERSION=$(echo "${{ github.ref }}" | sed -e 's@.*/\(.*\)@\1@')
         [ "$VERSION" == "deploy" ] && VERSION=latest
 
         echo IMAGE_ID=$IMAGE_ID
+        echo DISCOVERY_IMAGE_ID=$DISCOVERY_IMAGE_ID
         echo VERSION=$VERSION
 
-        docker tag tmp $IMAGE_ID:$VERSION
+        docker tag tmp-gateway $IMAGE_ID:$VERSION
         docker push $IMAGE_ID:$VERSION
+
+        docker tag tmp-discovery $DISCOVERY_IMAGE_ID:$VERSION
+        docker push $DISCOVERY_IMAGE_ID:$VERSION
