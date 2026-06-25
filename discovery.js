@@ -230,6 +230,10 @@ function getRouteUris(routePath) {
   const paths = routePath.split(',').map(p => p.trim());
   const uris = [];
   for (const p of paths) {
+    if (p === '_only_root_') {
+      uris.push("/");
+      continue;
+    }
     if (p) {
       /* cleanP handles p=/foo and p=/foo/ */
       const cleanP = p.replace(/\/+$/, '');
@@ -451,6 +455,7 @@ function applyUriRewritePlugin(plugins, routePath, unsafe_uri, preserve_uri) {
     const paths = routePath.split(',').map(p => p.trim()).filter(p => p);
     const regex_uri = [];
     for (const p of paths) {
+      if (p.startsWith('_')) continue;
       /* cleanP handles p=/foo and p=/foo/ */
       const cleanP = p.replace(/\/+$/, '');
       if (!cleanP) continue;
