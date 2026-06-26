@@ -26,6 +26,32 @@ const PRUNE_ROUTE_ID_PREFIX = 'swarm';
 
 const disable_jwt = process.env.GATEWAY_DISABLE_JWT
 
+// Stable fallback secret generated once at startup, used when the auth
+// service is unreachable. A per-cycle random would defeat the hash guard.
+const fallbackJwtSecret = crypto.randomBytes(32).toString('hex');
+
+// Cache of last-pushed config hashes to avoid unnecessary etcd writes.
+// Each unconditional PUT bumps the etcd revision and forces APISIX workers
+// to reload + recompile inline Lua, leaking LuaJIT memory over time.
+const configHashCache = new Map();
+
+/**
+ * Only PUT to the APISIX Admin API when the payload actually changed.
+ *
+ * Without this guard, every discovery cycle (~10s) writes identical routes
+ * to etcd. Each write bumps the etcd revision, which triggers APISIX
+ * workers to reload configs and recompile inline Lua (serverless plugins).
+ * LuaJIT never returns freed memory to the OS, so the resulting
+ * fragmentation grows gateway RSS monotonically (~1 GiB/worker/day).
+ */
+async function putIfChanged(url, data) {
+  const hash = crypto.createHash('md5').update(JSON.stringify(data)).digest('hex');
+  if (configHashCache.get(url) === hash) return false;
+  await axios.put(url, data, { headers: { 'X-API-KEY': ADMIN_KEY } });
+  configHashCache.set(url, hash);
+  return true;
+}
+
 /**
  * Main discovery loop
  */
@@ -159,9 +185,7 @@ async function syncSsl() {
       snis: [gatewayDomain, `www.${gatewayDomain}`, `*.${gatewayDomain}`]
     };
 
-    await axios.put(`${ADMIN_URL}/ssls/gateway-ssl`, sslData, {
-      headers: { 'X-API-KEY': ADMIN_KEY }
-    });
+    await putIfChanged(`${ADMIN_URL}/ssls/gateway-ssl`, sslData);
     console.log(`[SSL] SSL is on: ${gatewayDomain} from ${domainDir}`);
     return true;
 
@@ -179,13 +203,12 @@ async function updateConsumer(jwtSecret) {
         "jwt-auth": {
           key: "gateway-auth", /* for `iss: gateway-auth` in a JWT payload */
           /* the secret is used globally, if it is unset, fallback to random */
-          secret: jwtSecret || crypto.randomBytes(32).toString('hex')
+          secret: jwtSecret || fallbackJwtSecret
         }
       }
     };
-    await axios.put(`${ADMIN_URL}/consumers`, d, {
-      headers: { 'X-API-KEY': ADMIN_KEY }
-    });
+
+    await putIfChanged(`${ADMIN_URL}/consumers`, d);
   } catch (err) {
     console.error(`[Consumer] sync failed: ${err.message}`);
   }
@@ -214,9 +237,7 @@ async function rewriteRoute(serviceName, labels, sslOpen) {
   console.log(`[${d.priority}]: ${d.uris} => ${serviceName}:${port}`);
 
   try {
-    await axios.put(`${ADMIN_URL}/routes/${serviceName}`, d, {
-      headers: { 'X-API-KEY': ADMIN_KEY }
-    });
+    await putIfChanged(`${ADMIN_URL}/routes/${serviceName}`, d);
   } catch (err) {
     console.error(`Failed to sync ${serviceName}: ${err.message}`);
   }
