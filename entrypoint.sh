@@ -1,4 +1,6 @@
 #!/bin/sh
+set -eu
+
 mode=${1:-gateway} # or sandbox
 
 echo "Bootstraping CA ... ($mode mode)"
@@ -26,20 +28,24 @@ if [ "$mode" = "gateway" ]; then
         $SAN_ARGS --force --password-file ~/pass.txt
 
 elif [ "$mode" = "sandbox" ]; then
-    sni="${BOOTSTRAP_NODE_ID}.${SANDBOX_CA_DOMAIN}"
-    url="$SANDBOX_PROVISION_API_CALLBK_PREFIX/api/v1/certs_token/$sni"
-    curl -s -b "$JWT_COOKIE_NAME=$SANDBOX_JWT" $url \
-        --fail --retry 10 --retry-delay 10 --retry-all-errors \
-        --output ~/tok.json
-    FINGERPRINT=$(jq -r .root_ca_fingerprint < ~/tok.json)
-    CERTS_TOKEN=$(jq -r .token < ~/tok.json)
+    if [ ! -s ~/.step/certs/root_ca.crt ]; then
+        sni="${BOOTSTRAP_NODE_ID}.${SANDBOX_CA_DOMAIN}"
+        url="$SANDBOX_PROVISION_API_CALLBK_PREFIX/api/v1/certs_token/$sni"
+        curl -s -b "$JWT_COOKIE_NAME=$SANDBOX_JWT" $url \
+            --fail --retry 10 --retry-delay 10 --retry-all-errors \
+            --output ~/tok.json
+        FINGERPRINT=$(jq -er .root_ca_fingerprint < ~/tok.json)
+        CERTS_TOKEN=$(jq -er .token < ~/tok.json)
 
-    ca_url=https://${SANDBOX_CA_CALLBK_SNI}
-    step ca bootstrap --ca-url $ca_url --force --fingerprint $FINGERPRINT
+        ca_url=https://${SANDBOX_CA_CALLBK_SNI}
+        step ca bootstrap --ca-url $ca_url --force --fingerprint $FINGERPRINT
 
-    echo "Generating sandbox certificates (SNI: $sni) ..."
-    step ca certificate $sni ~/${mode}.crt ~/${mode}.key \
-        --force --token $CERTS_TOKEN
+        echo "Generating sandbox certificates (SNI: $sni) ..."
+        step ca certificate $sni ~/${mode}.crt ~/${mode}.key \
+            --force --token $CERTS_TOKEN
+    else
+        echo "Existing sandbox CA found; skipping JWT bootstrap."
+    fi
 
 elif [ "$mode" = "barebone" ]; then
     mkdir -p /home/apisix/.step/certs/
