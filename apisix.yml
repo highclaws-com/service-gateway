@@ -57,7 +57,7 @@ nginx_config:
     gzip_min_length 1000;
     gzip_comp_level 5;
     gzip_proxied any;
-    gzip_types text/plain text/css text/javascript application/javascript application/json image/gif image/png image/jpeg image/svg+xml image/x-icon;
+    gzip_types text/plain text/css text/javascript application/javascript application/json image/svg+xml image/x-icon;
 
     # proxy settings for streaming and uploads
     proxy_cache off;
