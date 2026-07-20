@@ -61,6 +61,7 @@ async function discover() {
     const jwtSecret = await fetchJwtSecret();
     const sslOpen = await syncSsl();
     await updateConsumer(jwtSecret);
+    await updateGlobalRules();
 
     if (disable_jwt === 'true') {
       console.log('[Barebone] JWT protection disabled!');
@@ -211,6 +212,19 @@ async function updateConsumer(jwtSecret) {
     await putIfChanged(`${ADMIN_URL}/consumers`, d);
   } catch (err) {
     console.error(`[Consumer] sync failed: ${err.message}`);
+  }
+}
+
+async function updateGlobalRules() {
+  try {
+    const d = {
+      plugins: {
+        "prometheus": {}
+      }
+    };
+    await putIfChanged(`${ADMIN_URL}/global_rules/1`, d);
+  } catch (err) {
+    console.error(`[GlobalRules] sync failed: ${err.message}`);
   }
 }
 
