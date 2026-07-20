@@ -6,6 +6,10 @@ echo "Uploading mTLS certs to APISIX at $(date)..."
 set -x
 
 if [ "$mode" = "gateway" ]; then
+    # gateway-mtls-client:
+    # Acts as the client certificate. When the central gateway (Central APISIX)
+    # makes requests to individual sandbox gateways (Sandbox APISIX), it presents
+    # this certificate to authenticate itself and establish the mTLS connection.
     jq -n --arg cert "$(cat ~/${mode}.crt)" --arg key "$(cat ~/${mode}.key)" \
        '{id: "gateway-mtls-client", type: "client", cert: $cert, key: $key}' \
        > /tmp/d.json
@@ -16,6 +20,14 @@ if [ "$mode" = "gateway" ]; then
         --fail --retry 10 --retry-delay 10 --retry-all-errors \
         -d @/tmp/d.json
 
+    # gateway-ssl-ca:
+    # Acts as a dedicated server certificate for Bootstrapping, serving as the
+    # cornerstone of the mTLS trust chain. A newly created external sandbox
+    # must request its mTLS certificate from the central gateway via a
+    # specific public domain (e.g. ca.domain.com, matched via SNI against
+    # $CA_NAMES). During this initial bootstrap connection, the central
+    # gateway must present a server certificate signed by the private Step
+    # CA so the sandbox's fingerprint verification succeeds.
     jq -n --arg cert "$(cat ~/${mode}.crt)" \
         --arg key "$(cat ~/${mode}.key)" \
         --arg snis "$CA_NAMES" \
@@ -34,6 +46,10 @@ if [ "$mode" = "gateway" ]; then
 elif [ "$mode" = "sandbox" ]; then
     sni="${BOOTSTRAP_NODE_ID}.${SANDBOX_CA_DOMAIN}"
 
+    # sandbox-mtls-server:
+    # By configuring the 'client' property, it enforces mTLS verification,
+    # requiring the caller (central gateway) to also present a certificate
+    # signed by the private Step CA, achieving secure two-way authentication.
     jq -n --arg cert "$(cat ~/${mode}.crt)" --arg key "$(cat ~/${mode}.key)" \
       --arg ca "$(cat ~/.step/certs/root_ca.crt)" \
       --arg sni "$sni" \
