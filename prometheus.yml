@@ -7,15 +7,21 @@ scrape_configs:
   - job_name: "gateway_scrape"
     scrape_interval: 5s
     metrics_path: "/apisix/prometheus/metrics"
-    static_configs:
-      - targets: ["gateway:9091"]
+    dns_sd_configs:
+      - names: ["tasks.gateway"]
+        type: A
+        port: 9091
 
   - job_name: "node_exporter"
     scrape_interval: 15s
-    static_configs:
-      - targets: ["node_exporter:9100"]
+    dns_sd_configs:
+      - names: ["tasks.node_exporter"]
+        type: A
+        port: 9100
 
   - job_name: "rq_exporter"
     scrape_interval: 15s
-    static_configs:
-      - targets: ["rq_exporter:9726"]
+    dns_sd_configs:
+      - names: ["tasks.rq_exporter"]
+        type: A
+        port: 9726
