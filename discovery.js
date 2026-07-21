@@ -234,7 +234,9 @@ async function rewriteRoute(serviceName, labels, sslOpen) {
   const port = labels['gateway.port'] || '80';
   const priority = getRoutePriority(routePath, labels['gateway.route_priority']);
 
-  // Redirect HTTP to HTTPS if SSL is on, EXCEPT for high priority routes
+  // Redirect HTTP to HTTPS if SSL is on, EXCEPT for priority 100 routes
+  // (ACME HTTP-01 challenge) which must stay plain HTTP because the
+  // certificate hasn't been issued yet.
   const forceHttps = (sslOpen && priority !== 100)
 
   const enableWebsocket = labels['gateway.websocket'] === 'true';
@@ -257,6 +259,14 @@ async function rewriteRoute(serviceName, labels, sslOpen) {
   }
 }
 
+/**
+ * gateway.route label patterns:
+ *   "foo"          → /foo, /foo/*
+ *   "foo,bar"      → /foo, /foo/*, /bar, /bar/*
+ *   "_only_root_"  → /                            (exact root only, no wildcard)
+ *   "_root_"       → /, /*                        (catch-all, priority 0)
+ *   "_404_"        → /*                           (fallback, priority -1)
+ */
 function getRouteUris(routePath) {
   if (routePath === '_root_') return ["/", "/*"];
   if (routePath === '_404_') return ["/*"];
@@ -291,7 +301,7 @@ function getRoutePriority(routePath, customPriority) {
 function getUpstreamConfig(scheme, serviceName, port, enableWebsocket) {
   const upstream_config = {
     scheme: scheme,
-    type: 'roundrobin',
+    type: 'roundrobin', // LB is handled by Swarm; this is a required placeholder
     nodes: { [`${serviceName}:${port}`]: 1 },
     timeout: {
       connect: 60,
@@ -474,37 +484,26 @@ function applyJwtProtectPlugin(plugins, routePath, protectLabel) {
 }
 
 function applyUriRewritePlugin(plugins, routePath, unsafe_uri, preserve_uri) {
+  const regex_uri = [];
+  const paths = routePath.split(',').map(p => p.trim()).filter(p => p);
+  for (const p of paths) {
+    if (p.startsWith('_')) continue;
+
+    if (preserve_uri !== 'true') {
+      const cleanP = p.replace(/\/+$/, '');
+      if (!cleanP) continue;
+      regex_uri.push(`^/${cleanP}/(.*)`, "/$1", `^/${cleanP}$`, "/");
+    }
+  }
+
   const proxyRewrite = {
     headers: {
       "X-Original-URI": "$request_uri",
       "X-User-Uid": "0" /* Authenticated user defaults to 0 */
-    }
+    },
+    use_real_request_uri_unsafe: unsafe_uri === 'true',
+    ...(regex_uri.length > 0 && { regex_uri })
   };
-  if (unsafe_uri === 'true') {
-    proxyRewrite["use_real_request_uri_unsafe"] = true;
-  }
-  const isRoot = routePath === '_root_';
-  const is404 = routePath === '_404_';
-
-  if (!isRoot && !is404) {
-    const paths = routePath.split(',').map(p => p.trim()).filter(p => p);
-    const regex_uri = [];
-    for (const p of paths) {
-      if (p.startsWith('_')) continue;
-      /* cleanP handles p=/foo and p=/foo/ */
-      const cleanP = p.replace(/\/+$/, '');
-      if (!cleanP) continue;
-
-      if (preserve_uri !== 'true') {
-        // Strip the prefix for standard routes
-        regex_uri.push(`^/${cleanP}/(.*)`, "/$1", `^/${cleanP}$`, "/");
-      }
-    }
-    if (regex_uri.length > 0) {
-      proxyRewrite["regex_uri"] = regex_uri;
-    }
-  }
-
   plugins["proxy-rewrite"] = proxyRewrite;
 }
 
