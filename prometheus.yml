@@ -32,7 +32,7 @@ scrape_configs:
       - targets: ["pgbouncer_exporter:9127"]
 
   - job_name: "admission"
-    scrape_interval: 15s
+    scrape_interval: 30s
     metrics_path: "/internal/metrics"
     static_configs:
       - targets: ["admission:8000"]
