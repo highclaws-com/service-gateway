@@ -25,3 +25,8 @@ scrape_configs:
       - names: ["tasks.rq_exporter"]
         type: A
         port: 9726
+
+  - job_name: "pgbouncer_exporter"
+    scrape_interval: 30s
+    static_configs:
+      - targets: ["pgbouncer_exporter:9127"]
