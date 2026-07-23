@@ -1,6 +1,13 @@
 #!/bin/sh
 
 mode=${1:-gateway}
+roots="$(step path)/certs/roots.pem"
+
+step ca roots "$roots.new" --force
+if ! cmp -s "$roots" "$roots.new"; then
+    mv "$roots.new" "$roots"
+    apisix reload
+fi
 
 echo "Uploading mTLS certs to APISIX at $(date)..."
 set -x
@@ -51,7 +58,7 @@ elif [ "$mode" = "sandbox" ]; then
     # requiring the caller (central gateway) to also present a certificate
     # signed by the private Step CA, achieving secure two-way authentication.
     jq -n --arg cert "$(cat ~/${mode}.crt)" --arg key "$(cat ~/${mode}.key)" \
-      --arg ca "$(cat ~/.step/certs/root_ca.crt)" \
+      --arg ca "$(cat ~/.step/certs/roots.pem)" \
       --arg sni "$sni" \
       '{
          id: "sandbox-mtls-server",

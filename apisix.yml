@@ -4,7 +4,7 @@ apisix:
     enable: true
     listen:
       - port: 443
-    ssl_trusted_certificate: "/home/apisix/.step/certs/root_ca.crt"
+    ssl_trusted_certificate: "/home/apisix/.step/certs/roots.pem"
   enable_ipv6: false
   enable_control: true
   dns_resolver:

@@ -4,7 +4,6 @@ set -eu
 mode=${1:-gateway} # or sandbox
 
 echo "Bootstraping CA ... ($mode mode)"
-
 if [ "$mode" = "gateway" ]; then
     curl -s http://rq_api:8000/api/v1/certs_token/gateway \
         --fail --retry 10 --retry-delay 10 --retry-all-errors \
@@ -28,7 +27,7 @@ if [ "$mode" = "gateway" ]; then
         $SAN_ARGS --force --password-file ~/pass.txt
 
 elif [ "$mode" = "sandbox" ]; then
-    if [ ! -s ~/.step/certs/root_ca.crt ]; then
+    if [ ! -s ~/${mode}.crt ]; then
         sni="${BOOTSTRAP_NODE_ID}.${SANDBOX_CA_DOMAIN}"
         url="$SANDBOX_PROVISION_API_CALLBK_PREFIX/api/v1/certs_token/$sni"
         curl -s -b "$JWT_COOKIE_NAME=$SANDBOX_JWT" $url \
@@ -44,14 +43,14 @@ elif [ "$mode" = "sandbox" ]; then
         step ca certificate $sni ~/${mode}.crt ~/${mode}.key \
             --force --token $CERTS_TOKEN
     else
-        echo "Existing sandbox CA found; skipping JWT bootstrap."
+        echo "Existing sandbox certificate found; skipping JWT bootstrap."
     fi
 
 elif [ "$mode" = "barebone" ]; then
     mkdir -p /home/apisix/.step/certs/
 
     step certificate create "Placeholder Root CA" \
-      /home/apisix/.step/certs/root_ca.crt \
+      /home/apisix/.step/certs/roots.pem \
       /home/apisix/.step/certs/root_ca.key \
       --profile root-ca \
       --no-password --insecure \
@@ -65,8 +64,27 @@ else
     exit 1
 fi
 
+# Bootstrap establishes the initial trust anchor by:
+#   1. downloading ONE root from /root/<fingerprint>,
+#   2. verifying its SHA-256 fingerprint, and
+#   3. saving it as root_ca.crt.
+# Root rotation requires APISIX to trust both the old and new roots.
+# Download the complete roots bundle before APISIX starts.
+ROOTS="$(step path)/certs/roots.pem"
+step ca roots "$ROOTS" --force
+
+# Change Step CLI defaults from the single bootstrap root:
+#   {"root": ".../certs/root_ca.crt"}
+# to the complete rotation bundle:
+#   {"root": ".../certs/roots.pem"}
+defaults="$(step path)/config/defaults.json"
+jq --arg root "$ROOTS" '.root = $root' "$defaults" > "$defaults.tmp"
+mv "$defaults.tmp" "$defaults"
+
 LOG_FILE=~/cert-renew.log
 
+# Refresh a possibly near-expiry leaf and test the complete renewal flow
+# before syncing the renewed certificate to APISIX.
 echo 'Performing a quick cert sync...'
 step ca renew --mtls=false \
     --exec "sh /certs_renew.sh $mode" \
