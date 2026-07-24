@@ -71,7 +71,11 @@ fi
 # Root rotation requires APISIX to trust both the old and new roots.
 # Download the complete roots bundle before APISIX starts.
 ROOTS="$(step path)/certs/roots.pem"
-step ca roots "$ROOTS" --force
+if ! step ca roots "$ROOTS.new" --force; then
+    echo "Warning: failed to download latest roots.pem"
+else
+    mv "$ROOTS.new" "$ROOTS"
+fi
 
 # Change Step CLI defaults from the single bootstrap root:
 #   {"root": ".../certs/root_ca.crt"}

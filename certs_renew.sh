@@ -3,10 +3,13 @@
 mode=${1:-gateway}
 roots="$(step path)/certs/roots.pem"
 
-step ca roots "$roots.new" --force
-if ! cmp -s "$roots" "$roots.new"; then
-    mv "$roots.new" "$roots"
-    apisix reload
+if step ca roots "$roots.new" --force; then
+    if ! cmp -s "$roots" "$roots.new"; then
+        mv "$roots.new" "$roots"
+        apisix reload
+    fi
+else
+    echo "Warning: failed to fetch updated roots; proceeding to sync leaf certs anyway."
 fi
 
 echo "Uploading mTLS certs to APISIX at $(date)..."
