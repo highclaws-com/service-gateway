@@ -71,19 +71,22 @@ fi
 # Root rotation requires APISIX to trust both the old and new roots.
 # Download the complete roots bundle before APISIX starts.
 ROOTS="$(step path)/certs/roots.pem"
-if ! step ca roots "$ROOTS.new" --force; then
-    echo "Warning: failed to download latest roots.pem"
-else
+if step ca roots "$ROOTS.new" --force; then
     mv "$ROOTS.new" "$ROOTS"
+    # Change Step CLI defaults from the single bootstrap root:
+    #   {"root": ".../certs/root_ca.crt"}
+    # to the complete rotation bundle:
+    #   {"root": ".../certs/roots.pem"}
+    defaults="$(step path)/config/defaults.json"
+    jq --arg root "$ROOTS" '.root = $root' "$defaults" > "$defaults.tmp"
+    mv "$defaults.tmp" "$defaults"
+else
+    echo "Warning: failed to download latest roots.pem"
+    # Placehold roots.pem as APISIX strictly requires the ROOTS bundle
+    if [ ! -f "$ROOTS" ] && [ -f "$(step path)/certs/root_ca.crt" ]; then
+        cp "$(step path)/certs/root_ca.crt" "$ROOTS"
+    fi
 fi
-
-# Change Step CLI defaults from the single bootstrap root:
-#   {"root": ".../certs/root_ca.crt"}
-# to the complete rotation bundle:
-#   {"root": ".../certs/roots.pem"}
-defaults="$(step path)/config/defaults.json"
-jq --arg root "$ROOTS" '.root = $root' "$defaults" > "$defaults.tmp"
-mv "$defaults.tmp" "$defaults"
 
 LOG_FILE=~/cert-renew.log
 
