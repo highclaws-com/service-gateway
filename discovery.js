@@ -36,7 +36,7 @@ const fallbackJwtSecret = crypto.randomBytes(32).toString('hex');
 const configHashCache = new Map();
 
 /**
- * Only PUT to the APISIX Admin API when the payload actually changed.
+ * Only PUT to the APISIX Admin API when the payload or source version changed.
  *
  * Without this guard, every discovery cycle (~10s) writes identical routes
  * to etcd. Each write bumps the etcd revision, which triggers APISIX
@@ -44,8 +44,10 @@ const configHashCache = new Map();
  * LuaJIT never returns freed memory to the OS, so the resulting
  * fragmentation grows gateway RSS monotonically (~1 GiB/worker/day).
  */
-async function putIfChanged(url, data) {
-  const hash = crypto.createHash('md5').update(JSON.stringify(data)).digest('hex');
+async function putIfChanged(url, data, versionIndex = '') {
+  const hash = crypto.createHash('md5')
+    .update(`${JSON.stringify(data)}:${versionIndex}`)
+    .digest('hex');
   if (configHashCache.get(url) === hash) return false;
   await axios.put(url, data, { headers: { 'X-API-KEY': ADMIN_KEY } });
   configHashCache.set(url, hash);
@@ -86,7 +88,7 @@ async function discover() {
       for (const service of services) {
         const labels = service.Spec.Labels || {};
         if (labels['gateway.route']) {
-          targets.push({ name: service.Spec.Name, labels });
+          targets.push({ name: service.Spec.Name, labels, versionIndex: service.Version.Index });
         }
       }
     }
@@ -95,7 +97,7 @@ async function discover() {
     const activeRouteIds = new Set();
     for (const target of targets) {
       activeRouteIds.add(target.name);
-      await rewriteRoute(target.name, target.labels, sslOpen);
+      await rewriteRoute(target.name, target.labels, sslOpen, target.versionIndex);
     }
 
     // Prune existing orphaned routes
@@ -228,7 +230,7 @@ async function updateGlobalRules() {
   }
 }
 
-async function rewriteRoute(serviceName, labels, sslOpen) {
+async function rewriteRoute(serviceName, labels, sslOpen, versionIndex) {
   const routePath = labels['gateway.route'];
   const scheme = labels['gateway.scheme'] || 'http';
   const port = labels['gateway.port'] || '80';
@@ -253,7 +255,7 @@ async function rewriteRoute(serviceName, labels, sslOpen) {
   console.log(`[${d.priority}]: ${d.uris} => ${serviceName}:${port}`);
 
   try {
-    await putIfChanged(`${ADMIN_URL}/routes/${serviceName}`, d);
+    await putIfChanged(`${ADMIN_URL}/routes/${serviceName}`, d, versionIndex);
   } catch (err) {
     console.error(`Failed to sync ${serviceName}: ${err.message}`);
   }
