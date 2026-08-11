@@ -9,6 +9,9 @@ apisix:
   enable_control: true
   dns_resolver:
     - 127.0.0.11
+  # Docker may reassign container IPs after a host reboot; limit APISIX's DNS
+  # cache so stale upstream addresses cannot route to the wrong container.
+  dns_resolver_valid: 10
   control:
     ip: "0.0.0.0"
     port: 9092
