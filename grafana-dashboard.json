@@ -499,7 +499,7 @@
             "uid": "ffspkw4mtplvkf"
           },
           "editorMode": "code",
-          "expr": "sum by (route) (rate(apisix_bandwidth[$__rate_interval]))",
+          "expr": "sum by (route) (rate(apisix_bandwidth[$__rate_interval])) > 0",
           "instant": false,
           "legendFormat": "__auto",
           "range": true,
@@ -596,7 +596,7 @@
             "uid": "ffspkw4mtplvkf"
           },
           "editorMode": "code",
-          "expr": "sum by (route) (rate(apisix_http_status[$__rate_interval]))",
+          "expr": "sum by (route) (rate(apisix_http_status[$__rate_interval])) > 0",
           "instant": false,
           "legendFormat": "__auto",
           "range": true,
@@ -693,7 +693,7 @@
             "uid": "ffspkw4mtplvkf"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, sum by (route, le) (rate(apisix_http_latency_bucket{type=\"request\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (route, le) (rate(apisix_http_latency_bucket{type=\"request\"}[$__rate_interval]))) > 0",
           "instant": false,
           "legendFormat": "__auto",
           "range": true,

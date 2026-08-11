@@ -41,6 +41,15 @@ plugin_attr:
     export_addr:
       ip: "0.0.0.0"
       port: 9091
+    # Stop exporting per-route series after one hour without updates, so
+    # metrics from idle or deleted sandbox routes do not accumulate forever.
+    metrics:
+      http_status:
+        expire: 3600
+      http_latency:
+        expire: 3600
+      bandwidth:
+        expire: 3600
 
 nginx_config:
   worker_rlimit_nofile: 65536
