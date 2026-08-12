@@ -47,14 +47,26 @@ elif [ "$mode" = "sandbox" ]; then
     fi
 
 elif [ "$mode" = "barebone" ]; then
-    mkdir -p /home/apisix/.step/certs/
+    cert_dir=/home/apisix/.step/certs
+    roots="$cert_dir/roots.pem"
+    key="$cert_dir/root_ca.key"
 
-    step certificate create "Placeholder Root CA" \
-      /home/apisix/.step/certs/roots.pem \
-      /home/apisix/.step/certs/root_ca.key \
-      --profile root-ca \
-      --no-password --insecure \
-      --not-after 87600h
+    mkdir -p "$cert_dir"
+
+    # Barebone mode only needs a file at roots.pem because the APISIX config
+    # references it. Generate the placeholder once and keep reusing it across
+    # container restarts; there is no external CA bootstrap or renewal here.
+    if [ ! -s "$roots" ]; then
+        step certificate create "Placeholder Root CA" \
+          "$roots" \
+          "$key" \
+          --profile root-ca \
+          --no-password --insecure \
+          --not-after 87600h \
+          --force
+    else
+        echo 'Existing barebone placeholder CA found; skipping generation.'
+    fi
 
     echo 'Barebone gateway service is on ...'
     exec /docker-entrypoint.sh docker-start
