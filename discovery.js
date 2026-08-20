@@ -319,6 +319,7 @@ function getPluginsConfig(routePath, labels, forceHttps) {
   applyRealIpPlugin(plugins);
   applyForceHttpsPlugin(plugins, forceHttps)
   applyRateLimitPlugins(plugins, labels['gateway.limits']);
+  applyLimitCountPlugin(plugins, labels['gateway.limit_count']);
   applyRequireRolePlugin(plugins, labels['gateway.require_role']);
   applyUriBlockerPlugin(plugins, routePath, labels['gateway.internal']);
   applyJwtProtectPlugin(plugins, routePath, labels['gateway.protect']);
@@ -380,6 +381,24 @@ function applyRateLimitPlugins(plugins, limitsLabel) {
       key_type: "var",
       key: "remote_addr"
     };
+  }
+}
+
+function applyLimitCountPlugin(plugins, limitCountLabel) {
+  if (!limitCountLabel) return;
+
+  try {
+    const limit = JSON.parse(limitCountLabel);
+    plugins['limit-count'] = {
+      count: limit.count,
+      time_window: limit.time_window,
+      policy: "local",
+      rejected_code: 429,
+      key_type: "var",
+      key: limit.key
+    };
+  } catch (e) {
+    console.error(`Limit count parse error: ${e.message}`);
   }
 }
 
