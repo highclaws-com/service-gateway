@@ -248,7 +248,13 @@ async function rewriteRoute(serviceName, labels, sslOpen, versionIndex) {
     uris: getRouteUris(routePath),
     priority: priority,
     enable_websocket: enableWebsocket,
-    upstream: getUpstreamConfig(scheme, serviceName, port, enableWebsocket),
+    upstream: getUpstreamConfig(
+      scheme,
+      serviceName,
+      port,
+      enableWebsocket,
+      labels['gateway.upstream_chash']
+    ),
     plugins: getPluginsConfig(routePath, labels, forceHttps)
   };
 
@@ -300,7 +306,13 @@ function getRoutePriority(routePath, customPriority) {
   return 10;
 }
 
-function getUpstreamConfig(scheme, serviceName, port, enableWebsocket) {
+function getUpstreamConfig(
+  scheme,
+  serviceName,
+  port,
+  enableWebsocket,
+  upstreamChashLabel
+) {
   const upstream_config = {
     scheme: scheme,
     type: 'roundrobin', // LB is handled by Swarm; this is a required placeholder
@@ -311,6 +323,16 @@ function getUpstreamConfig(scheme, serviceName, port, enableWebsocket) {
       read: enableWebsocket ? 3600 : 60 // 1 hour timeout for websockets
     }
   };
+  if (upstreamChashLabel) {
+    try {
+      const hash = JSON.parse(upstreamChashLabel);
+      upstream_config.type = 'chash';
+      upstream_config.hash_on = hash.hash_on;
+      upstream_config.key = hash.key;
+    } catch (e) {
+      console.error(`Upstream hash parse error: ${e.message}`);
+    }
+  }
   return upstream_config;
 }
 
