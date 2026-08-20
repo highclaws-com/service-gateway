@@ -258,6 +258,10 @@ async function rewriteRoute(serviceName, labels, sslOpen, versionIndex) {
     plugins: getPluginsConfig(routePath, labels, forceHttps)
   };
 
+  if (labels['gateway.host']) {
+    d.hosts = labels['gateway.host'].split(',').map(host => host.trim()).filter(Boolean);
+  }
+
   console.log(`[${d.priority}]: ${d.uris} => ${serviceName}:${port}`);
 
   try {
