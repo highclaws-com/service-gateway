@@ -8,6 +8,7 @@ const docker = new Docker({ socketPath: '/var/run/docker.sock' });
 const ADMIN_URL = process.env.APISIX_ADMIN_URL;
 const ADMIN_KEY = process.env.APISIX_ADMIN_KEY;
 const DISCOVERY_MODE = process.env.DISCOVERY_MODE || 'swarm'; // 'swarm' or 'container'
+const DISCOVERY_COMPOSE_PROJECT = process.env.DISCOVERY_COMPOSE_PROJECT;
 
 let cloudflareIps = [];
 const cfProtect = process.env.GATEWAY_CF_PROTECT === 'true';
@@ -75,6 +76,12 @@ async function discover() {
       const containers = await docker.listContainers();
       for (const container of containers) {
         const labels = container.Labels || {};
+        if (
+          DISCOVERY_COMPOSE_PROJECT
+          && labels['com.docker.compose.project'] !== DISCOVERY_COMPOSE_PROJECT
+        ) {
+          continue;
+        }
         if (labels['gateway.route']) {
           // Use docker-compose service name if available, otherwise fallback to container name.
           // The container name in Docker Engine API may contain a leading slash which will be trimmed.
