@@ -14,6 +14,7 @@ RUN mkdir /home/apisix && chown -R apisix:apisix /home/apisix
 
 COPY entrypoint.sh /entrypoint.sh
 COPY certs_renew.sh /certs_renew.sh
+COPY apisix.yml /usr/local/apisix/conf/config.yaml
 RUN chmod +x /*.sh
 
 USER apisix
