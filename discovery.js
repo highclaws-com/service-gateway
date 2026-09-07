@@ -474,12 +474,13 @@ function applyJwtProtectPlugin(plugins, routePath, protectLabel) {
 
   if (!protectLabel) return;
   try {
+    const routePrefix = routePath === '_root_' ? '' : `/${routePath}`;
     const paths = JSON.parse(protectLabel).map(p => {
       const path = p.startsWith('/') ? p : `/${p}`;
       if (path === '/') {
-        return `/${routePath}(/|$)`;
+        return routePrefix ? `${routePrefix}(/|$)` : '/';
       } else {
-        return `/${routePath}${path}(/|$)`;
+        return `${routePrefix}${path}(/|$)`;
       }
     });
     const regex = `^(${paths.join('|')})`;
