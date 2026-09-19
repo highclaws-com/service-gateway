@@ -356,7 +356,13 @@ function getPluginsConfig(routePath, labels, forceHttps) {
   applyRequireRolePlugin(plugins, labels['gateway.require_role']);
   applyUriBlockerPlugin(plugins, routePath, labels['gateway.internal']);
   applyJwtProtectPlugin(plugins, routePath, labels['gateway.protect']);
-  applyUriRewritePlugin(plugins, routePath, labels['gateway.unsafe_uri'], labels['gateway.preserve_uri'])
+  applyUriRewritePlugin(
+    plugins,
+    routePath,
+    labels['gateway.unsafe_uri'],
+    labels['gateway.preserve_uri'],
+    labels['gateway.remote_user']
+  )
   return plugins;
 }
 
@@ -538,7 +544,7 @@ function applyJwtProtectPlugin(plugins, routePath, protectLabel) {
   }
 }
 
-function applyUriRewritePlugin(plugins, routePath, unsafe_uri, preserve_uri) {
+function applyUriRewritePlugin(plugins, routePath, unsafe_uri, preserve_uri, remoteUser) {
   const regex_uri = [];
   const paths = routePath.split(',').map(p => p.trim()).filter(p => p);
   for (const p of paths) {
@@ -554,7 +560,8 @@ function applyUriRewritePlugin(plugins, routePath, unsafe_uri, preserve_uri) {
   const proxyRewrite = {
     headers: {
       "X-Original-URI": "$request_uri",
-      "X-User-Uid": "0" /* Authenticated user defaults to 0 */
+      "X-User-Uid": "0", /* Authenticated user defaults to 0 */
+      ...(remoteUser && { "X-Remote-User": remoteUser })
     },
     use_real_request_uri_unsafe: unsafe_uri === 'true',
     ...(regex_uri.length > 0 && { regex_uri })

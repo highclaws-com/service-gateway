@@ -33,6 +33,7 @@ Add labels to Docker services or containers to publish them through the gateway.
 | `gateway.protect` | no | JSON array of route-relative paths that require JWT auth. |
 | `gateway.unsafe_uri` | no | Set to `true` to enable APISIX `use_real_request_uri_unsafe`. |
 | `gateway.preserve_uri` | no | Set to `true` to preserve the route prefix instead of stripping it before proxying upstream. |
+| `gateway.remote_user` | no | Value for the upstream `X-Remote-User` identity header. Overwrites any client-supplied value; use for apps that trust proxy authentication (e.g. Guacamole HTTP header auth). |
 
 Example:
 
