@@ -28,6 +28,15 @@ const PRUNE_ROUTE_ID_PREFIX = 'swarm';
 
 const disable_jwt = process.env.GATEWAY_DISABLE_JWT
 
+const dbUrl = process.env.DB_URL;
+let dbPool = null;
+if (dbUrl) {
+  const { Pool } = require('pg');
+  dbPool = new Pool({ connectionString: dbUrl });
+  dbPool.on('error', err => console.error(`[Models] db error: ${err.message}`));
+}
+let allowedModels = [];
+
 // Stable fallback secret generated once at startup, used when the auth
 // service is unreachable. A per-cycle random would defeat the hash guard.
 const fallbackJwtSecret = crypto.randomBytes(32).toString('hex');
@@ -66,6 +75,7 @@ async function discover() {
     const sslOpen = await syncSsl();
     await updateConsumer(jwtSecret);
     await updateGlobalRules();
+    await updateAllowedModels();
 
     if (disable_jwt === 'true') {
       console.log('[Barebone] JWT protection disabled!');
@@ -238,6 +248,18 @@ async function updateGlobalRules() {
   }
 }
 
+async function updateAllowedModels() {
+  if (!dbPool) return;
+  try {
+    const res = await dbPool.query(
+      'SELECT DISTINCT model_id FROM "Models" WHERE user_uid = 1 ORDER BY model_id'
+    );
+    allowedModels = res.rows.map(row => row.model_id).filter(Boolean);
+  } catch (err) {
+    console.error(`[Models] update failed: ${err.message}`);
+  }
+}
+
 async function rewriteRoute(serviceName, labels, sslOpen, versionIndex) {
   const routePath = labels['gateway.route'];
   const scheme = labels['gateway.scheme'] || 'http';
@@ -369,6 +391,7 @@ function getPluginsConfig(routePath, labels, forceHttps) {
   applyRequireRolePlugin(plugins, labels['gateway.require_role']);
   applyUriBlockerPlugin(plugins, routePath, labels['gateway.internal']);
   applyJwtProtectPlugin(plugins, routePath, labels['gateway.protect']);
+  applyModelAllowlistPlugin(plugins, labels['gateway.model_allowlist']);
   applyUriRewritePlugin(
     plugins,
     routePath,
@@ -555,6 +578,29 @@ function applyJwtProtectPlugin(plugins, routePath, protectLabel) {
   } catch (e) {
     console.error(`Protect paths parse error: ${e.message}`);
   }
+}
+
+function applyModelAllowlistPlugin(plugins, allowlistLabel) {
+  if (allowlistLabel !== 'true') return;
+  plugins['request-validation'] = {
+    body_schema: {
+      type: 'object',
+      required: ['model'],
+      properties: {
+        model: {
+          type: 'string',
+          enum: allowedModels
+        }
+      }
+    },
+    rejected_code: 403,
+    rejected_msg: 'model not allowed',
+    _meta: {
+      filter: [
+        ['uri', '~~', '^/v1/chat/completions/?$']
+      ]
+    }
+  };
 }
 
 function applyUriRewritePlugin(plugins, routePath, unsafe_uri, preserve_uri, remoteUser) {
