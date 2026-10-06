@@ -3,6 +3,7 @@ const axios = require('axios');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const dns = require('dns').promises;
 
 const docker = new Docker({ socketPath: '/var/run/docker.sock' });
 const ADMIN_URL = process.env.APISIX_ADMIN_URL;
@@ -264,6 +265,15 @@ async function rewriteRoute(serviceName, labels, sslOpen, versionIndex) {
     ),
     plugins: getPluginsConfig(routePath, labels, forceHttps)
   };
+
+  // Normal load balancing uses the service address;
+  // sticky model routing needs replica IPs.
+  if (labels['gateway.upstream_chash'] && DISCOVERY_MODE === 'swarm') {
+    const ips = await dns.resolve4(`tasks.${serviceName}`);
+    d.upstream.nodes = Object.fromEntries(
+      ips.sort().map(ip => [`${ip}:${port}`, 1])
+    );
+  }
 
   if (labels['gateway.host']) {
     d.hosts = labels['gateway.host'].split(',').map(host => host.trim()).filter(Boolean);
