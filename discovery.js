@@ -602,6 +602,9 @@ function applyJwtProtectPlugin(plugins, routePath, protectLabel) {
 
 function applyModelAllowlistPlugin(plugins, allowlistLabel) {
   if (allowlistLabel !== 'true') return;
+  // JSON Schema enum requires >= 1 element. Fall back to a placeholder if
+  // the database has no models yet, preventing schema compilation LUA errors (then HTTP 400).
+  const models = allowedModels.length > 0 ? allowedModels : ['non-exist-model-id'];
   plugins['request-validation'] = {
     body_schema: {
       type: 'object',
@@ -609,7 +612,7 @@ function applyModelAllowlistPlugin(plugins, allowlistLabel) {
       properties: {
         model: {
           type: 'string',
-          enum: allowedModels
+          enum: models
         }
       }
     },
