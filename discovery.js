@@ -250,30 +250,22 @@ async function rewriteRoute(serviceName, labels, sslOpen, versionIndex) {
   const forceHttps = (sslOpen && priority !== 100)
 
   const enableWebsocket = labels['gateway.websocket'] === 'true';
+  const chashLabel = labels['gateway.upstream_chash']
 
   const d = {
     name: `${serviceName}-route`,
     uris: getRouteUris(routePath),
     priority: priority,
     enable_websocket: enableWebsocket,
-    upstream: getUpstreamConfig(
+    upstream: await getUpstreamConfig(
       scheme,
       serviceName,
       port,
       enableWebsocket,
-      labels['gateway.upstream_chash']
+      chashLabel
     ),
     plugins: getPluginsConfig(routePath, labels, forceHttps)
   };
-
-  // Normal load balancing uses the service address;
-  // sticky model routing needs replica IPs.
-  if (labels['gateway.upstream_chash'] && DISCOVERY_MODE === 'swarm') {
-    const ips = await dns.resolve4(`tasks.${serviceName}`);
-    d.upstream.nodes = Object.fromEntries(
-      ips.sort().map(ip => [`${ip}:${port}`, 1])
-    );
-  }
 
   if (labels['gateway.host']) {
     d.hosts = labels['gateway.host'].split(',').map(host => host.trim()).filter(Boolean);
@@ -327,33 +319,44 @@ function getRoutePriority(routePath, customPriority) {
   return 10;
 }
 
-function getUpstreamConfig(
+async function getUpstreamConfig(
   scheme,
   serviceName,
   port,
   enableWebsocket,
-  upstreamChashLabel
+  chashLabel
 ) {
+  // by default, LB is handled by Swarm.
+  let loadbalance = {
+    type: 'roundrobin', // this is a required placeholder
+    nodes: { [`${serviceName}:${port}`]: 1 }
+  }
+
+  // unless we specify chash in which case it requires to be swarm host-mode
+  if (chashLabel && DISCOVERY_MODE === 'swarm') {
+    try {
+      const chashCfg = JSON.parse(chashLabel);
+      const ips = await dns.resolve4(`tasks.${serviceName}`);
+      loadbalance.type = 'chash';
+      loadbalance.hash_on = chashCfg.hash_on;
+      loadbalance.key = chashCfg.key;
+      loadbalance.nodes = Object.fromEntries(
+        ips.sort().map(ip => [`${ip}:${port}`, 1])
+      );
+    } catch (e) {
+      console.error(`Upstream hash parse error: ${e.message}`);
+    }
+  }
+
   const upstream_config = {
     scheme: scheme,
-    type: 'roundrobin', // LB is handled by Swarm; this is a required placeholder
-    nodes: { [`${serviceName}:${port}`]: 1 },
+    ...loadbalance,
     timeout: {
       connect: 60,
       send: 60,
       read: enableWebsocket ? 3600 : 60 // 1 hour timeout for websockets
     }
   };
-  if (upstreamChashLabel) {
-    try {
-      const hash = JSON.parse(upstreamChashLabel);
-      upstream_config.type = 'chash';
-      upstream_config.hash_on = hash.hash_on;
-      upstream_config.key = hash.key;
-    } catch (e) {
-      console.error(`Upstream hash parse error: ${e.message}`);
-    }
-  }
   return upstream_config;
 }
 
