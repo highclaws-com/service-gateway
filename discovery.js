@@ -22,6 +22,7 @@ const defaultBurst = parseInt(process.env.DEFAULT_BURST);
 const defaultConnMax = parseInt(process.env.DEFAULT_CONN_MAX);
 
 const gatewayDomain = process.env.GATEWAY_DOMAIN;
+const gatewayNetworkName = process.env.GATEWAY_NETWORK_NAME;
 const loginRedirectUrl = process.env.LOGIN_REDIRECT_URL;
 const loginRedirectArgKey = process.env.LOGIN_REDIRECT_URL_ARGKEY;
 const PRUNE_ROUTE_ID_PREFIX = 'swarm';
@@ -341,6 +342,25 @@ function getRoutePriority(routePath, customPriority) {
   return 10;
 }
 
+// Resolve replica IPs on the gateway network for consistent hashing.
+// Multi-homed services (attached to both gateway and database networks)
+// can resolve via Docker DNS to the database-network IP instead of the
+// gateway-network IP, which APISIX (isolated to gateway_net) cannot route to.
+async function getServiceTaskIps(serviceName) {
+  if (gatewayNetworkName) {
+    const tasks = await docker.listTasks({
+      filters: { service: [serviceName], 'desired-state': ['running'] }
+    });
+    const ips = tasks.flatMap(t =>
+      (t.NetworksAttachments || [])
+        .filter(n => n.Network?.Spec?.Name?.endsWith(gatewayNetworkName))
+        .flatMap(n => (n.Addresses || []).map(a => a.split('/')[0]))
+    );
+    if (ips.length > 0) return ips;
+  }
+  return dns.resolve4(`tasks.${serviceName}`);
+}
+
 async function getUpstreamConfig(
   scheme,
   serviceName,
@@ -358,7 +378,7 @@ async function getUpstreamConfig(
   if (chashLabel && DISCOVERY_MODE === 'swarm') {
     try {
       const chashCfg = JSON.parse(chashLabel);
-      const ips = await dns.resolve4(`tasks.${serviceName}`);
+      const ips = await getServiceTaskIps(serviceName);
       loadbalance.type = 'chash';
       loadbalance.hash_on = chashCfg.hash_on;
       loadbalance.key = chashCfg.key;
