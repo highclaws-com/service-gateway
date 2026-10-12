@@ -80,6 +80,29 @@ elif [ "$mode" = "sandbox" ]; then
         --fail --retry 10 --retry-delay 10 --retry-all-errors \
         -d @/tmp/d.json
 
+    # sandbox-mtls-caller:
+    # Only the central gateway may call this sandbox over HTTPS, because it
+    # checks the user's JWT. The mTLS check above is not enough: every sandbox
+    # holds a Step-signed cert, so a user could connect to this sandbox's IP
+    # directly with their own sandbox's cert and skip the JWT check, e.g.
+    #   central gateway cert "CN=ca.domain.com"   -> allowed
+    #   user's sandbox cert  "CN=c3d4.domain.com" -> 403
+    lua="return function()
+        if ngx.var.https == 'on'
+            and ngx.var.ssl_client_s_dn ~= 'CN=$SANDBOX_CA_CALLBK_SNI' then
+            return 403
+        end
+    end"
+    jq -n --arg lua "$lua" \
+        '{plugins: {"serverless-pre-function": {functions: [$lua]}}}' \
+        > /tmp/d.json
+
+    curl -s -X PUT http://127.0.0.1:9180/apisix/admin/global_rules/sandbox-mtls-caller \
+        -H "X-API-KEY: $APISIX_ADMIN_KEY" \
+        -H "Content-Type: application/json" \
+        --fail --retry 10 --retry-delay 10 --retry-all-errors \
+        -d @/tmp/d.json
+
 else
     echo "bad mode: $mode"
     exit 1
