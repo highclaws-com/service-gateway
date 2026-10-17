@@ -25,6 +25,14 @@ scrape_configs:
     http_sd_configs:
       - url: "http://rq_api:8000/internal/metrics/sandbox-targets"
         refresh_interval: 1m
+    # Keep only the series read by query_sandbox_usage in
+    # app/rq_provision/task_utils.py, e.g.
+    # node_cpu_seconds_total{mode="idle"} kept, {mode="user"} dropped,
+    # node_memory_MemTotal_bytes kept, node_filesystem_size_bytes dropped.
+    metric_relabel_configs:
+      - source_labels: [__name__, mode]
+        regex: "node_cpu_seconds_total;idle|node_memory_(MemAvailable|MemTotal)_bytes;"
+        action: keep
 
   - job_name: "rq_exporter"
     scrape_interval: 15s
