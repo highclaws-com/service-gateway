@@ -1,5 +1,5 @@
-FROM smallstep/step-cli:latest AS step-cli
-FROM apache/apisix:3.18.0-debian
+FROM smallstep/step-cli:0.31.0 AS step-cli
+FROM apache/apisix:3.19.0-debian
 COPY --from=step-cli /usr/local/bin/step /usr/local/bin/step
 
 USER root
