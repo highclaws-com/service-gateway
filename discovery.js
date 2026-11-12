@@ -294,6 +294,10 @@ async function rewriteRoute(serviceName, labels, sslOpen, versionIndex) {
     d.hosts = labels['gateway.host'].split(',').map(host => host.trim()).filter(Boolean);
   }
 
+  if (labels['gateway.methods']) {
+    d.methods = JSON.parse(labels['gateway.methods']);
+  }
+
   console.log(`[${d.priority}]: ${d.uris} => ${serviceName}:${port}`);
 
   try {

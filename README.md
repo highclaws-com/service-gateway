@@ -26,6 +26,7 @@ Add labels to Docker services or containers to publish them through the gateway.
 | `gateway.scheme` | no | Upstream scheme. Defaults to `http`. |
 | `gateway.port` | no | Upstream service port. Defaults to `80`. |
 | `gateway.route_priority` | no | APISIX route priority. Defaults to `10`, `_root_` to `0`, and `_404_` to `-1`. |
+| `gateway.methods` | no | JSON array of HTTP methods the route matches, for example `["GET"]`. Defaults to all methods. |
 | `gateway.websocket` | no | Set to `true` to enable websocket support and a longer upstream read timeout. |
 | `gateway.limits` | no | JSON object overriding rate limits, for example `{"rate":10,"burst":20,"conn":5}`. |
 | `gateway.require_role` | no | Requires JWT payload field `role` to match this value. |
