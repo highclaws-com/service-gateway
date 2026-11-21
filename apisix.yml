@@ -54,7 +54,7 @@ plugin_attr:
 
 nginx_config:
   worker_rlimit_nofile: 65536
-  events:
+  event:
     worker_connections: 20480
   http:
     client_max_body_size: ${{GATEWAY_MAX_BODY_SIZE}}
