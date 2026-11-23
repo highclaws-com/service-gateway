@@ -274,6 +274,9 @@ async function rewriteRoute(serviceName, labels, sslOpen, versionIndex) {
 
   const enableWebsocket = labels['gateway.websocket'] === 'true';
   const chashLabel = labels['gateway.upstream_chash']
+  const readTimeout = labels['gateway.read_timeout']
+    ? Number(labels['gateway.read_timeout'])
+    : enableWebsocket ? 3600 : 60 // 1 hour timeout for websockets
 
   const d = {
     name: `${serviceName}-route`,
@@ -284,7 +287,7 @@ async function rewriteRoute(serviceName, labels, sslOpen, versionIndex) {
       scheme,
       serviceName,
       port,
-      enableWebsocket,
+      readTimeout,
       chashLabel
     ),
     plugins: getPluginsConfig(routePath, labels, forceHttps)
@@ -369,7 +372,7 @@ async function getUpstreamConfig(
   scheme,
   serviceName,
   port,
-  enableWebsocket,
+  readTimeout,
   chashLabel
 ) {
   // by default, LB is handled by Swarm.
@@ -400,7 +403,7 @@ async function getUpstreamConfig(
     timeout: {
       connect: 60,
       send: 60,
-      read: enableWebsocket ? 3600 : 60 // 1 hour timeout for websockets
+      read: readTimeout
     }
   };
   return upstream_config;

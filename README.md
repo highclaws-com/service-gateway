@@ -28,6 +28,7 @@ Add labels to Docker services or containers to publish them through the gateway.
 | `gateway.route_priority` | no | APISIX route priority. Defaults to `10`, `_root_` to `0`, and `_404_` to `-1`. |
 | `gateway.methods` | no | JSON array of HTTP methods the route matches, for example `["GET"]`. Defaults to all methods. |
 | `gateway.websocket` | no | Set to `true` to enable websocket support and a longer upstream read timeout. |
+| `gateway.read_timeout` | no | Upstream read timeout in seconds, the longest wait between two reads. Defaults to `3600` with `gateway.websocket`, otherwise `60`. |
 | `gateway.limits` | no | JSON object overriding rate limits, for example `{"rate":10,"burst":20,"conn":5}`. |
 | `gateway.require_role` | no | Requires JWT payload field `role` to match this value. |
 | `gateway.internal` | no | JSON array of route-relative paths to block with `403`. |
