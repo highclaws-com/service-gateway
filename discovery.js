@@ -609,28 +609,46 @@ function applyJwtProtectPlugin(plugins, routePath, protectLabel) {
 
 function applyModelAllowlistPlugin(plugins, allowlistLabel) {
   if (allowlistLabel !== 'true') return;
-  // JSON Schema enum requires >= 1 element. Fall back to a placeholder if
-  // the database has no models yet, preventing schema compilation LUA errors (then HTTP 400).
-  const models = allowedModels.length > 0 ? allowedModels : ['non-exist-model-id'];
-  plugins['request-validation'] = {
-    body_schema: {
-      type: 'object',
-      required: ['model'],
-      properties: {
-        model: {
-          type: 'string',
-          enum: models
-        }
-      }
-    },
-    rejected_code: 403,
-    rejected_msg: 'model not allowed',
-    _meta: {
-      filter: [
-        ['uri', '~~', '^/v1/chat/completions/?$']
-      ]
-    }
-  };
+  // Not request-validation: it re-encodes the body with cjson, whose key order
+  // varies per process, and an upstream prompt cache then misses on the same
+  // conversation. rapidjson with sorted keys sends identical bytes every time.
+  plugins["serverless-post-function"] = plugins["serverless-post-function"] || { functions: [] };
+  plugins["serverless-post-function"].functions.push(`
+local core = require('apisix.core')
+local rapidjson = require('rapidjson')
+local allowedModels = { ${allowedModels.map(m => `[${JSON.stringify(m)}] = true`).join(', ')} }
+local jsonRoutes = {
+  ['/v1/chat/completions'] = true,
+  ['/v1/completions'] = true,
+  ['/v1/responses'] = true,
+  ['/v1/responses/compact'] = true,
+  ['/v1/alpha/search'] = true,
+  ['/backend-api/codex/responses'] = true,
+  ['/backend-api/codex/responses/compact'] = true,
+  ['/backend-api/codex/alpha/search'] = true,
+  ['/v1/messages'] = true,
+  ['/v1/messages/count_tokens'] = true,
+  ['/v1beta/interactions'] = true
+}
+return function(conf, ctx)
+  local method, uri = ctx.var.request_method, ctx.var.uri
+  if method == 'GET' or method == 'HEAD' or method == 'OPTIONS'
+      or uri:find('^/v[08]/management/') then
+    return -- let through
+  end
+  local model = uri:match('^/v1beta/models/([^:]+):[^:]+$')
+  local json
+  if jsonRoutes[uri] then
+    json = rapidjson.decode(core.request.get_body() or '')
+    model = type(json) == 'table' and json.model
+  end
+  if not allowedModels[model] then
+    return 403, 'model not allowed'
+  end
+  if json then
+    ngx.req.set_body_data(rapidjson.encode(json, { sort_keys = true }))
+  end
+end`);
 }
 
 function applyUriRewritePlugin(plugins, routePath, unsafe_uri, preserve_uri, remoteUser) {
