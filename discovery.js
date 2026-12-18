@@ -179,18 +179,14 @@ async function syncSsl() {
   const acmeRoot = '/acme.sh';
   if (!fs.existsSync(acmeRoot)) return false;
 
-  // Find directory matching domain (exact or with _ecc suffix)
-  const domainDir = fs.readdirSync(acmeRoot).find(d =>
-    d === gatewayDomain || d === `${gatewayDomain}_ecc`
-  );
-
-  if (!domainDir) {
+  const domainDir = path.join(acmeRoot, gatewayDomain);
+  if (!fs.existsSync(domainDir)) {
     console.warn(`[SSL] skipping, no acme directory ${gatewayDomain}`);
     return false;
   }
 
-  const certPath = path.join(acmeRoot, domainDir, 'fullchain.cer');
-  const keyPath = path.join(acmeRoot, domainDir, `${gatewayDomain}.key`);
+  const certPath = path.join(domainDir, 'fullchain.cer');
+  const keyPath = path.join(domainDir, `${gatewayDomain}.key`);
   if (!fs.existsSync(certPath) || !fs.existsSync(keyPath)) {
     console.warn(`[SSL] skipping, cert/key not found in ${domainDir}`);
     return false;
