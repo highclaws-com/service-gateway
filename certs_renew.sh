@@ -13,7 +13,6 @@ else
 fi
 
 echo "Uploading mTLS certs to APISIX at $(date)..."
-set -x
 
 if [ "$mode" = "gateway" ]; then
     # gateway-mtls-client:
@@ -24,11 +23,17 @@ if [ "$mode" = "gateway" ]; then
        '{id: "gateway-mtls-client", type: "client", cert: $cert, key: $key}' \
        > /tmp/d.json
 
-    curl -X PUT http://127.0.0.1:9180/apisix/admin/ssls/gateway-mtls-client \
+    if curl -sS -o /dev/null \
+         -X PUT http://127.0.0.1:9180/apisix/admin/ssls/gateway-mtls-client \
          -H "X-API-KEY: $APISIX_ADMIN_KEY" \
          -H "Content-Type: application/json" \
         --fail --retry 10 --retry-delay 10 --retry-all-errors \
         -d @/tmp/d.json
+    then
+        echo "Updated gateway-mtls-client."
+    else
+        echo "Failed to update gateway-mtls-client."
+    fi
 
     # gateway-ssl-ca:
     # Acts as a dedicated server certificate for Bootstrapping, serving as the
@@ -47,11 +52,17 @@ if [ "$mode" = "gateway" ]; then
            snis: ($snis | split(","))
         }' > /tmp/d.json
 
-    curl -X PUT http://127.0.0.1:9180/apisix/admin/ssls/gateway-ssl-ca \
+    if curl -sS -o /dev/null \
+         -X PUT http://127.0.0.1:9180/apisix/admin/ssls/gateway-ssl-ca \
          -H "X-API-KEY: $APISIX_ADMIN_KEY" \
          -H "Content-Type: application/json" \
         --fail --retry 10 --retry-delay 10 --retry-all-errors \
         -d @/tmp/d.json
+    then
+        echo "Updated gateway-ssl-ca."
+    else
+        echo "Failed to update gateway-ssl-ca."
+    fi
 
 elif [ "$mode" = "sandbox" ]; then
     sni="${BOOTSTRAP_NODE_ID}.${SANDBOX_CA_DOMAIN}"
@@ -74,11 +85,17 @@ elif [ "$mode" = "sandbox" ]; then
          }
       }' > /tmp/d.json
 
-    curl -s -X PUT http://127.0.0.1:9180/apisix/admin/ssls/sandbox-mtls-server \
+    if curl -sS -o /dev/null \
+         -X PUT http://127.0.0.1:9180/apisix/admin/ssls/sandbox-mtls-server \
         -H "X-API-KEY: $APISIX_ADMIN_KEY" \
         -H "Content-Type: application/json" \
         --fail --retry 10 --retry-delay 10 --retry-all-errors \
         -d @/tmp/d.json
+    then
+        echo "Updated sandbox-mtls-server."
+    else
+        echo "Failed to update sandbox-mtls-server."
+    fi
 
     # sandbox-mtls-caller:
     # Only the central gateway may call this sandbox over HTTPS, because it
@@ -97,15 +114,19 @@ elif [ "$mode" = "sandbox" ]; then
         '{plugins: {"serverless-pre-function": {functions: [$lua]}}}' \
         > /tmp/d.json
 
-    curl -s -X PUT http://127.0.0.1:9180/apisix/admin/global_rules/sandbox-mtls-caller \
+    if curl -s \
+         -X PUT http://127.0.0.1:9180/apisix/admin/global_rules/sandbox-mtls-caller \
         -H "X-API-KEY: $APISIX_ADMIN_KEY" \
         -H "Content-Type: application/json" \
         --fail --retry 10 --retry-delay 10 --retry-all-errors \
         -d @/tmp/d.json
+    then
+        echo "Updated sandbox-mtls-caller."
+    else
+        echo "Failed to update sandbox-mtls-caller."
+    fi
 
 else
     echo "bad mode: $mode"
     exit 1
 fi
-
-set +x
