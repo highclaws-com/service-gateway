@@ -520,13 +520,14 @@ function applyUriBlockerPlugin(plugins, routePath, internalLabel) {
     const rules = JSON.parse(internalLabel).map(p => {
       const path = p.startsWith('/') ? p : `/${p}`;
       if (path === '/') {
-        return `^/${routePath}(/.*)?$`;
+        return `^/${routePath}(/|\\?|$)`;
       } else {
-        return `^/${routePath}${path}(/.*)?$`;
+        return `^/${routePath}${path}(/|\\?|$)`;
       }
     });
     plugins['uri-blocker'] = {
       block_rules: rules,
+      case_insensitive: true,
       rejected_code: 403
     };
   } catch (e) {
