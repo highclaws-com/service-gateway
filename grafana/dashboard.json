@@ -1,0 +1,2459 @@
+{
+  "uid": "swarm-operations",
+  "title": "Swarm operations",
+  "description": "Service routes, infrastructure, queues and sandbox capacity. Service metrics exclude sandbox routes. HTTP rates and percentiles are estimates.",
+  "schemaVersion": 42,
+  "version": 1,
+  "timezone": "utc",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "timepicker": {
+    "refresh_intervals": [
+      "15s",
+      "30s",
+      "1m",
+      "5m"
+    ]
+  },
+  "graphTooltip": 1,
+  "templating": {
+    "list": [
+      {
+        "name": "route",
+        "label": "Service route",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "swarm-prometheus"
+        },
+        "definition": "label_values(apisix_http_status{job=\"gateway_scrape\",route=~\"swarm-1_.+\"}, route)",
+        "query": {
+          "query": "label_values(apisix_http_status{job=\"gateway_scrape\",route=~\"swarm-1_.+\"}, route)",
+          "refId": "StandardVariableQuery"
+        },
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": [],
+        "includeAll": true,
+        "multi": true,
+        "allValue": "swarm-1_.+",
+        "refresh": 2,
+        "sort": 1,
+        "hide": 0
+      },
+      {
+        "name": "node",
+        "label": "Swarm exporter",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "swarm-prometheus"
+        },
+        "definition": "label_values(up{job=\"node_exporter\"}, instance)",
+        "query": {
+          "query": "label_values(up{job=\"node_exporter\"}, instance)",
+          "refId": "StandardVariableQuery"
+        },
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": [],
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".+",
+        "refresh": 2,
+        "sort": 1,
+        "hide": 0
+      },
+      {
+        "name": "sandbox",
+        "label": "Sandbox",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "swarm-prometheus"
+        },
+        "definition": "label_values(up{job=\"sandbox_node_exporter\"}, sandbox)",
+        "query": {
+          "query": "label_values(up{job=\"sandbox_node_exporter\"}, sandbox)",
+          "refId": "StandardVariableQuery"
+        },
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": [],
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".+",
+        "refresh": 2,
+        "sort": 1,
+        "hide": 0
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "row",
+      "title": "Overview  /  service rates over 5 min and current capacity",
+      "collapsed": false,
+      "panels": [],
+      "id": 1,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Service traffic",
+      "description": "Counter rates can miss the first response on a new or expired series. Use gateway logs for exact counts.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(apisix_http_status{job=\"gateway_scrape\",route=~\"$route\"}[5m])) and (min(up{job=\"gateway_scrape\"}) == 1)",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "Service traffic",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "wideLayout": true
+      },
+      "id": 2,
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "4xx share",
+      "description": "Counter rates can miss the first response on a new or expired series. Use gateway logs for exact counts.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "((sum(rate(apisix_http_status{job=\"gateway_scrape\",route=~\"$route\",code=~\"4..\"}[5m])) or (0 * sum(rate(apisix_http_status{job=\"gateway_scrape\",route=~\"$route\"}[5m])))) / (sum(rate(apisix_http_status{job=\"gateway_scrape\",route=~\"$route\"}[5m])) > 0)) and (min(up{job=\"gateway_scrape\"}) == 1)",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "4xx share",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "wideLayout": true
+      },
+      "id": 3,
+      "gridPos": {
+        "x": 4,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "5xx share",
+      "description": "Counter rates can miss the first response on a new or expired series. Use gateway logs for exact counts.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "((sum(rate(apisix_http_status{job=\"gateway_scrape\",route=~\"$route\",code=~\"5..\"}[5m])) or (0 * sum(rate(apisix_http_status{job=\"gateway_scrape\",route=~\"$route\"}[5m])))) / (sum(rate(apisix_http_status{job=\"gateway_scrape\",route=~\"$route\"}[5m])) > 0)) and (min(up{job=\"gateway_scrape\"}) == 1)",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "5xx share",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "wideLayout": true
+      },
+      "id": 4,
+      "gridPos": {
+        "x": 8,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Service P95",
+      "description": "Estimated from APISIX request buckets in milliseconds, including full streaming responses. Low traffic makes percentiles coarse. Gaps mean no observations.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(apisix_http_latency_bucket{job=\"gateway_scrape\",route=~\"$route\",type=\"request\"}[5m]))) and (min(up{job=\"gateway_scrape\"}) == 1)",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "Service P95",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "wideLayout": true
+      },
+      "id": 5,
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "RQ queued",
+      "description": "Current default queue backlog across RQ.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rq_jobs{job=\"rq_exporter\",status=\"queued\"})",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "RQ queued",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "wideLayout": true
+      },
+      "id": 6,
+      "gridPos": {
+        "x": 16,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Free units",
+      "description": "Total free compute units across admission hosts. A single request must fit on one host.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "admission_units_free{job=\"admission\"}",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "Free units",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "cyan"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "wideLayout": true
+      },
+      "id": 7,
+      "gridPos": {
+        "x": 20,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "row",
+      "title": "Gateway  /  selected service routes",
+      "collapsed": false,
+      "panels": [],
+      "id": 8,
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Busiest routes  ·  requests/s",
+      "description": "Five busiest routes over the selected period, with rolling 5-minute rates. Counter rates can miss the first response on a new or expired series. Use gateway logs for exact counts.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (route) (rate(apisix_http_status{job=\"gateway_scrape\",route=~\"$route\"}[5m])) and on(route) topk(5, sum by (route) (increase(apisix_http_status{job=\"gateway_scrape\",route=~\"$route\"}[$__range] @ end())) > 0)",
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "legendFormat": "{{route}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisCenteredZero": false,
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 9,
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "P95  ·  busiest routes",
+      "description": "Estimated from APISIX request buckets in milliseconds, including full streaming responses. Low traffic makes percentiles coarse. Gaps mean no observations.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (route, le) (rate(apisix_http_latency_bucket{job=\"gateway_scrape\",route=~\"$route\",type=\"request\"}[5m]))) and on(route) topk(5, sum by (route) (increase(apisix_http_status{job=\"gateway_scrape\",route=~\"$route\"}[$__range] @ end())) > 0)",
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "legendFormat": "{{route}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisCenteredZero": false,
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 10,
+      "gridPos": {
+        "x": 8,
+        "y": 6,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "4xx and 5xx  ·  estimated in range",
+      "description": "Largest estimated increases by route, HTTP code and source. Counter rates can miss the first response on a new or expired series. Use gateway logs for exact counts.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(7, sum by (route, code, response_source) (increase(apisix_http_status{job=\"gateway_scrape\",route=~\"$route\",code=~\"[45]..\"}[$__range])) > 0)",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "{{code}}  {{route}} · {{response_source}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No observed increase",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true
+      },
+      "id": 11,
+      "gridPos": {
+        "x": 16,
+        "y": 6,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Response classes  ·  requests/s",
+      "description": "Counter rates can miss the first response on a new or expired series. Use gateway logs for exact counts.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum(rate(apisix_http_status{job=\"gateway_scrape\",route=~\"$route\",code=~\"2..\"}[5m])) or (0 * sum(rate(apisix_http_status{job=\"gateway_scrape\",route=~\"$route\"}[5m])))) and (min(up{job=\"gateway_scrape\"}) == 1)",
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "legendFormat": "2xx",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "(sum(rate(apisix_http_status{job=\"gateway_scrape\",route=~\"$route\",code=~\"3..\"}[5m])) or (0 * sum(rate(apisix_http_status{job=\"gateway_scrape\",route=~\"$route\"}[5m])))) and (min(up{job=\"gateway_scrape\"}) == 1)",
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "legendFormat": "3xx",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "(sum(rate(apisix_http_status{job=\"gateway_scrape\",route=~\"$route\",code=~\"4..\"}[5m])) or (0 * sum(rate(apisix_http_status{job=\"gateway_scrape\",route=~\"$route\"}[5m])))) and (min(up{job=\"gateway_scrape\"}) == 1)",
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "legendFormat": "4xx",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        },
+        {
+          "refId": "D",
+          "expr": "(sum(rate(apisix_http_status{job=\"gateway_scrape\",route=~\"$route\",code=~\"5..\"}[5m])) or (0 * sum(rate(apisix_http_status{job=\"gateway_scrape\",route=~\"$route\"}[5m])))) and (min(up{job=\"gateway_scrape\"}) == 1)",
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "legendFormat": "5xx",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisCenteredZero": false,
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 12,
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Service bandwidth",
+      "description": "All selected service routes by direction. Rolling 5-minute rates.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (type) (rate(apisix_bandwidth{job=\"gateway_scrape\",route=~\"$route\"}[5m]))",
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "legendFormat": "{{type}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisCenteredZero": false,
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 13,
+      "gridPos": {
+        "x": 8,
+        "y": 14,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Gateway connections  ·  all routes",
+      "description": "Active NGINX connections per gateway, including waiting connections and sandbox traffic.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "apisix_nginx_http_current_connections{job=\"gateway_scrape\",state=\"active\"}",
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "legendFormat": "{{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisCenteredZero": false,
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 14,
+      "gridPos": {
+        "x": 16,
+        "y": 14,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "row",
+      "title": "Swarm  /  host resources and collection",
+      "collapsed": false,
+      "panels": [],
+      "id": 15,
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "CPU busy  ·  1 min",
+      "description": "Swarm hosts only. The legend shows node exporter endpoints.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - avg by (instance) (rate(node_cpu_seconds_total{job=\"node_exporter\",instance=~\"$node\",mode=\"idle\"}[1m]))",
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "legendFormat": "{{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "max": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisCenteredZero": false,
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 16,
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Memory used",
+      "description": "Swarm hosts only. The legend shows node exporter endpoints.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - node_memory_MemAvailable_bytes{job=\"node_exporter\",instance=~\"$node\"} / node_memory_MemTotal_bytes{job=\"node_exporter\",instance=~\"$node\"}",
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "legendFormat": "{{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "max": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisCenteredZero": false,
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 17,
+      "gridPos": {
+        "x": 8,
+        "y": 23,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Root disk used",
+      "description": "Swarm hosts only. The legend shows node exporter endpoints.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - node_filesystem_avail_bytes{job=\"node_exporter\",instance=~\"$node\",mountpoint=\"/\"} / node_filesystem_size_bytes{job=\"node_exporter\",instance=~\"$node\",mountpoint=\"/\"}",
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "legendFormat": "{{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "max": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisCenteredZero": false,
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 18,
+      "gridPos": {
+        "x": 16,
+        "y": 23,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Target coverage  ·  now",
+      "description": "Prometheus targets, including host and gateway exporters. A disappearing target reduces the discovered count. Swarm membership requires a separate source.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(up)",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "Up",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "count(up)",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "Discovered",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "sum(up{job=\"node_exporter\"})",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "Hosts up",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        },
+        {
+          "refId": "D",
+          "expr": "sum(up{job=\"gateway_scrape\"})",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "Gateways up",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "orientation": "vertical",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "wideLayout": false
+      },
+      "id": 19,
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "Failed scrapes  ·  last 24h",
+      "description": "Count of recorded failed attempts by job, including instances no longer discovered. A collection gap is not a failed attempt.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sort_desc(sum by (job) (count_over_time(up[24h]) - sum_over_time(up[24h])))",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "{{job}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true
+      },
+      "id": 20,
+      "gridPos": {
+        "x": 8,
+        "y": 31,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Sandbox coverage  ·  now",
+      "description": "Active sandboxes have successful provisioning. Discovery also requires a successful proxy. Up counts successful scrapes.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(up{job=\"sandbox_node_exporter\"})",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "Scraped",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "count(up{job=\"sandbox_node_exporter\"})",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "Discovered",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "admission_sandboxes_active{job=\"admission\"}",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "Active",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "orientation": "vertical",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "wideLayout": false
+      },
+      "id": 21,
+      "gridPos": {
+        "x": 16,
+        "y": 31,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "row",
+      "title": "Provisioning and database",
+      "collapsed": false,
+      "panels": [],
+      "id": 22,
+      "gridPos": {
+        "x": 0,
+        "y": 39,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "RQ jobs  ·  now",
+      "description": "Queued, started and retained failed jobs. Failed is a registry size, not failures per interval.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (status) (rq_jobs{job=\"rq_exporter\"})",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "{{status}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "orientation": "vertical",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "wideLayout": false
+      },
+      "id": 23,
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 8,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Registered workers  ·  now",
+      "description": "RQ worker registrations by state. A state disappears when no workers are in it.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (state) (rq_workers{job=\"rq_exporter\"})",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "{{state}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "orientation": "vertical",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "wideLayout": false
+      },
+      "id": 24,
+      "gridPos": {
+        "x": 8,
+        "y": 40,
+        "w": 8,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "PgBouncer",
+      "description": "Whether the exporter can reach PgBouncer.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pgbouncer_up{job=\"pgbouncer_exporter\"}",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "PgBouncer",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "1": {
+                  "text": "Up",
+                  "color": "green",
+                  "index": 0
+                },
+                "0": {
+                  "text": "Down",
+                  "color": "red",
+                  "index": 1
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "wideLayout": true
+      },
+      "id": 25,
+      "gridPos": {
+        "x": 16,
+        "y": 40,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Clients waiting",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(pgbouncer_pools_client_waiting_connections{job=\"pgbouncer_exporter\",database!=\"pgbouncer\"})",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "Clients waiting",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "wideLayout": true
+      },
+      "id": 26,
+      "gridPos": {
+        "x": 20,
+        "y": 40,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Queue depth and running jobs",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (status) (rq_jobs{job=\"rq_exporter\",status=~\"queued|started\"})",
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "legendFormat": "{{status}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisCenteredZero": false,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "axisSoftMax": 1
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 27,
+      "gridPos": {
+        "x": 0,
+        "y": 44,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Queries/s  ·  2 min",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(pgbouncer_stats_totals_queries_pooled_total{job=\"pgbouncer_exporter\",database!=\"pgbouncer\"}[2m]))",
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "legendFormat": "SQL",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "qps",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisCenteredZero": false,
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 28,
+      "gridPos": {
+        "x": 8,
+        "y": 44,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Client connections used",
+      "description": "Client slots in use as a fraction of the configured limit.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pgbouncer_used_clients{job=\"pgbouncer_exporter\"} / pgbouncer_config_max_client_connections{job=\"pgbouncer_exporter\"}",
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "legendFormat": "Client usage",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisCenteredZero": false,
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 29,
+      "gridPos": {
+        "x": 16,
+        "y": 44,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "row",
+      "title": "Admission  /  capacity and subscriptions",
+      "collapsed": false,
+      "panels": [],
+      "id": 30,
+      "gridPos": {
+        "x": 0,
+        "y": 52,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Compute units",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "admission_units_free{job=\"admission\"}",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "Free",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "admission_units_capacity{job=\"admission\"}",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "Capacity",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "cyan"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "orientation": "vertical",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "wideLayout": false
+      },
+      "id": 31,
+      "gridPos": {
+        "x": 0,
+        "y": 53,
+        "w": 8,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Admission hosts",
+      "description": "Configured online status can remain set after a failed host poll. Reporting counts hosts with usage in the latest admission snapshot.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count(admission_host_usage_cpu_ratio{job=\"admission\"})",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "Reporting",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "sum(admission_host_online{job=\"admission\"})",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "Online setting",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "count(admission_host_online{job=\"admission\"})",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "Configured",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "orientation": "vertical",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "wideLayout": false
+      },
+      "id": 32,
+      "gridPos": {
+        "x": 8,
+        "y": 53,
+        "w": 8,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Subscriptions by plan price",
+      "description": "Includes active, trialing and past-due subscriptions. Plan price does not confirm payment.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "admission_plans_free{job=\"admission\"}",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "Free",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "admission_plans_active{job=\"admission\"} - admission_plans_free{job=\"admission\"}",
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "legendFormat": "Nonzero price",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "orientation": "vertical",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "wideLayout": false
+      },
+      "id": 33,
+      "gridPos": {
+        "x": 16,
+        "y": 53,
+        "w": 8,
+        "h": 4
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Host CPU",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "admission_host_usage_cpu_ratio{job=\"admission\"}",
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "legendFormat": "{{host}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "max": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisCenteredZero": false,
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 34,
+      "gridPos": {
+        "x": 0,
+        "y": 57,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Admission RAM  ·  GiB",
+      "description": "Usage is the greater of measured use and allocations. Capacity excludes reserved space.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "admission_host_usage_ram_gib{job=\"admission\"}",
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "legendFormat": "{{host}} · usage",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "admission_host_capacity_ram_gib{job=\"admission\"}",
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "legendFormat": "{{host}} · capacity",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix:GiB",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisCenteredZero": false,
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 35,
+      "gridPos": {
+        "x": 8,
+        "y": 57,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Admission disk  ·  GiB",
+      "description": "Usage is the greater of measured use and allocations. Capacity excludes reserved space.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "admission_host_usage_disk_gib{job=\"admission\"}",
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "legendFormat": "{{host}} · usage",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "admission_host_capacity_disk_gib{job=\"admission\"}",
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "legendFormat": "{{host}} · capacity",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix:GiB",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisCenteredZero": false,
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 36,
+      "gridPos": {
+        "x": 16,
+        "y": 57,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "row",
+      "title": "Sandboxes  /  guest resources and gateway traffic",
+      "collapsed": false,
+      "panels": [],
+      "id": 37,
+      "gridPos": {
+        "x": 0,
+        "y": 65,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Guest CPU busy  ·  1 min",
+      "description": "Sandbox guest metrics by sandbox ID. All guests share the same scrape endpoint.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - avg by (sandbox) (rate(node_cpu_seconds_total{job=\"sandbox_node_exporter\",sandbox=~\"$sandbox\",mode=\"idle\"}[1m]))",
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "legendFormat": "{{sandbox}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "max": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisCenteredZero": false,
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 38,
+      "gridPos": {
+        "x": 0,
+        "y": 66,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Guest memory used",
+      "description": "Sandbox guest metrics by sandbox ID. All guests share the same scrape endpoint.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - node_memory_MemAvailable_bytes{job=\"sandbox_node_exporter\",sandbox=~\"$sandbox\"} / node_memory_MemTotal_bytes{job=\"sandbox_node_exporter\",sandbox=~\"$sandbox\"}",
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "legendFormat": "{{sandbox}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "max": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisCenteredZero": false,
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 39,
+      "gridPos": {
+        "x": 8,
+        "y": 66,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Sandbox requests/s  ·  includes probes",
+      "description": "Monitoring and other internal calls share the wildcard sandbox route with user requests. Rates cover 5 minutes.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "swarm-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(apisix_http_status{job=\"gateway_scrape\",route=~\"sandbox-($sandbox)\"}[5m]))",
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "legendFormat": "All sandbox calls",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "(sum(rate(apisix_http_status{job=\"gateway_scrape\",route=~\"sandbox-($sandbox)\",code=~\"[45]..\"}[5m])) or (0 * sum(rate(apisix_http_status{job=\"gateway_scrape\",route=~\"sandbox-($sandbox)\"}[5m])))) and (min(up{job=\"gateway_scrape\"}) == 1)",
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "legendFormat": "4xx and 5xx",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "swarm-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisCenteredZero": false,
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 40,
+      "gridPos": {
+        "x": 16,
+        "y": 66,
+        "w": 8,
+        "h": 8
+      }
+    }
+  ]
+}
